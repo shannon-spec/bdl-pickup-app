@@ -109,7 +109,7 @@ export function StatsTable({
   rows: StatLine[];
   meId: string | null;
   /** "holding" hides the BDL rating/awards and sorts by games played —
-   *  used for the Holding Tank of not-yet-qualified players. */
+   *  used for the Qualifying list of not-yet-qualified players. */
   variant?: "ranked" | "holding";
   minGames?: number;
 }) {
@@ -171,7 +171,7 @@ export function StatsTable({
   // Hide any stat column the league doesn't track — a column is shown only
   // if at least one player has a non-null value for it (e.g. CPA League has
   // no FT% data, so the FT% column drops out entirely).
-  // Holding Tank shows box-score stats only — no BDL rating.
+  // Qualifying list shows box-score stats only — no BDL rating.
   const cols = isHolding ? COLS.filter((c) => c.key !== "power") : COLS;
   const visibleCols = cols.filter((c) =>
     rows.some((r) => {
