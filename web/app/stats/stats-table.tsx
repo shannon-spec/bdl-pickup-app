@@ -103,11 +103,18 @@ export function AwardKey() {
 export function StatsTable({
   rows,
   meId,
+  variant = "ranked",
+  minGames = 0,
 }: {
   rows: StatLine[];
   meId: string | null;
+  /** "holding" hides the BDL rating/awards and sorts by games played —
+   *  used for the Holding Tank of not-yet-qualified players. */
+  variant?: "ranked" | "holding";
+  minGames?: number;
 }) {
-  const [sortKey, setSortKey] = useState<SortKey>("power");
+  const isHolding = variant === "holding";
+  const [sortKey, setSortKey] = useState<SortKey>(isHolding ? "gp" : "power");
   const [dir, setDir] = useState<"asc" | "desc">("desc");
 
   // Category leaders → award badges by the player's name.
@@ -164,7 +171,9 @@ export function StatsTable({
   // Hide any stat column the league doesn't track — a column is shown only
   // if at least one player has a non-null value for it (e.g. CPA League has
   // no FT% data, so the FT% column drops out entirely).
-  const visibleCols = COLS.filter((c) =>
+  // Holding Tank shows box-score stats only — no BDL rating.
+  const cols = isHolding ? COLS.filter((c) => c.key !== "power") : COLS;
+  const visibleCols = cols.filter((c) =>
     rows.some((r) => {
       const v = r[c.key];
       return v !== null && v !== undefined;
@@ -262,9 +271,10 @@ export function StatsTable({
                         <span className="font-semibold text-[13.5px]">
                           {p.firstName} {p.lastName}
                         </span>
-                        {awardsFor(p).map((aw) => (
-                          <AwardBadge key={aw} k={aw} />
-                        ))}
+                        {!isHolding &&
+                          awardsFor(p).map((aw) => (
+                            <AwardBadge key={aw} k={aw} />
+                          ))}
                       </span>
                       {p.team && (
                         <span className="text-[10.5px] uppercase tracking-[0.06em] text-[color:var(--text-4)] truncate">
@@ -302,6 +312,15 @@ export function StatsTable({
                           {p.gp > 0 && (
                             <span className="text-[9.5px] font-semibold tracking-[0.02em] text-[color:var(--text-4)] num">
                               {(p.tpm / p.gp).toFixed(1)}/g
+                            </span>
+                          )}
+                        </span>
+                      ) : c.key === "gp" && isHolding ? (
+                        <span className="inline-flex flex-col items-center leading-none gap-1">
+                          <span>{fmt(v, c.pct, c.int)}</span>
+                          {minGames > p.gp && (
+                            <span className="text-[9.5px] font-semibold tracking-[0.02em] text-[color:var(--brand-ink)] num">
+                              {minGames - p.gp} to go
                             </span>
                           )}
                         </span>

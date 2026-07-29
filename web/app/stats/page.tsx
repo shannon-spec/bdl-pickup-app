@@ -12,7 +12,10 @@ import {
 } from "@/lib/auth/perms";
 import { db, leagues } from "@/lib/db";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
-import { getLeaguePlayerStats } from "@/lib/queries/player-stats";
+import {
+  getLeaguePlayerStats,
+  type StatLine,
+} from "@/lib/queries/player-stats";
 import { StatsTable, AwardKey } from "./stats-table";
 
 const EXAMPLE_LEAGUE_NAME = "CPA League";
@@ -67,6 +70,9 @@ export default async function StatsPage({
   // to the first available league so a real league is always selected.
   const effectiveLeagueId = selectedLeagueId || data.leagueOptions[0]?.id || null;
 
+  const qualified = data.players.filter((p) => p.qualified);
+  const holding = data.players.filter((p) => !p.qualified);
+
   return (
     <>
       <TopBar active="/stats" />
@@ -97,13 +103,64 @@ export default async function StatsPage({
         ) : (
           <>
             <AwardKey />
-            <StatsTable rows={data.players} meId={meId} />
+            {qualified.length > 0 ? (
+              <StatsTable rows={qualified} meId={meId} />
+            ) : (
+              <div className="rounded-[16px] bg-[color:var(--surface)] p-8 text-center text-[13px] text-[color:var(--text-3)] shadow-[inset_0_0_0_1px_var(--hairline-2)]">
+                No players have qualified for a BDL rating yet — everyone is in
+                the Holding Tank below until they reach {data.minGamesToQualify}{" "}
+                game{data.minGamesToQualify === 1 ? "" : "s"}.
+              </div>
+            )}
+            {holding.length > 0 && (
+              <HoldingTank
+                rows={holding}
+                meId={meId}
+                minGames={data.minGamesToQualify}
+                totalGames={data.totalGames}
+              />
+            )}
             <PowerExplainer />
           </>
         )}
       </PageFrame>
       <MobileBottomBar active="home" />
     </>
+  );
+}
+
+function HoldingTank({
+  rows,
+  meId,
+  minGames,
+  totalGames,
+}: {
+  rows: StatLine[];
+  meId: string | null;
+  minGames: number;
+  totalGames: number;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <SectionHead
+        title="Holding Tank"
+        count={
+          <span>
+            {rows.length} not yet qualified
+          </span>
+        }
+      />
+      <p className="text-[13px] leading-relaxed text-[color:var(--text-2)]">
+        Players earn a BDL rating and enter the ranking once they&apos;ve played
+        at least 40% of the league&apos;s games with a recorded stat line —{" "}
+        <strong>
+          {minGames} of {totalGames} game{totalGames === 1 ? "" : "s"}
+        </strong>
+        . These players aren&apos;t there yet, so they&apos;re held out of the
+        ranking for now.
+      </p>
+      <StatsTable rows={rows} meId={meId} variant="holding" minGames={minGames} />
+    </section>
   );
 }
 

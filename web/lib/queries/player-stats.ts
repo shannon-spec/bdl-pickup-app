@@ -32,14 +32,23 @@ export type StatLine = {
   ftPct: number | null;
   /** BDL Power Score — production × efficiency × winning × sample. */
   power: number;
+  /** Whether the player has appeared in enough games (≥40% of the league's
+   *  games with stats) to earn a BDL rating and join the ranking. */
+  qualified: boolean;
 };
 
 export type LeaguePlayerStatsData = {
   players: StatLine[];
   totalGames: number;
+  /** Games with stats a player must reach (≥40% of totalGames) to qualify. */
+  minGamesToQualify: number;
   leagueOptions: { id: string; name: string }[];
   yearOptions: string[];
 };
+
+/** A player must appear in at least this share of the league's games-with-stats
+ *  to earn a BDL rating and enter the ranking. */
+export const QUALIFY_SHARE = 0.4;
 
 const n = (v: number | null) => v ?? 0;
 
@@ -98,7 +107,13 @@ export async function getLeaguePlayerStats(opts: {
     .reverse();
 
   if (scopeIds.length === 0) {
-    return { players: [], totalGames: 0, leagueOptions, yearOptions };
+    return {
+      players: [],
+      totalGames: 0,
+      minGamesToQualify: 0,
+      leagueOptions,
+      yearOptions,
+    };
   }
 
   const rows = await db
@@ -186,6 +201,7 @@ export async function getLeaguePlayerStats(opts: {
         tpPct: null,
         ftPct: null,
         power: 0,
+        qualified: false,
         _games: new Set<string>(),
         _teams: new Map<string, number>(),
         _w: 0,
@@ -229,6 +245,12 @@ export async function getLeaguePlayerStats(opts: {
     s.ftm += n(r.ftm);
     s.fta += n(r.fta);
   }
+
+  // A player qualifies for a BDL rating by appearing in ≥40% of the league's
+  // games that have a stats record.
+  const totalGames = gamesWithStats.size;
+  const minGamesToQualify =
+    totalGames > 0 ? Math.max(1, Math.ceil(totalGames * QUALIFY_SHARE)) : 0;
 
   const out: StatLine[] = [];
   for (const s of agg.values()) {
@@ -277,6 +299,7 @@ export async function getLeaguePlayerStats(opts: {
       tpPct: pctOf(s.tpm, s.tpa),
       ftPct: pctOf(s.ftm, s.fta),
       power: raw, // placeholder — rescaled to the 50-point anchor below
+      qualified: gp > 0 && minGamesToQualify > 0 && gp >= minGamesToQualify,
     });
   }
 
@@ -284,7 +307,14 @@ export async function getLeaguePlayerStats(opts: {
   // ≈ 75, elite ≈ 90–100+. Linear, so it never caps and a standout season can
   // exceed 100; floored at 0 so weak lines never go negative. Centering on the
   // mean (not min/max) keeps a player's number driven by their own production.
-  const raws = out.filter((p) => p.gp > 0).map((p) => p.power);
+  // Anchor to the qualified players so provisional small-sample lines don't
+  // skew the scale; fall back to all players if none have qualified yet.
+  const qualifiedRaws = out
+    .filter((p) => p.gp > 0 && p.qualified)
+    .map((p) => p.power);
+  const raws = qualifiedRaws.length
+    ? qualifiedRaws
+    : out.filter((p) => p.gp > 0).map((p) => p.power);
   const meanRaw = raws.length
     ? raws.reduce((a, b) => a + b, 0) / raws.length
     : 0;
@@ -299,7 +329,8 @@ export async function getLeaguePlayerStats(opts: {
 
   return {
     players: out,
-    totalGames: gamesWithStats.size,
+    totalGames,
+    minGamesToQualify,
     leagueOptions,
     yearOptions,
   };
