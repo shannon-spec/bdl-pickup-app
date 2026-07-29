@@ -16,6 +16,7 @@ const COLS: { key: ColKey; label: string; pct?: boolean; int?: boolean }[] = [
   { key: "bpg", label: "BPG" },
   { key: "fgPct", label: "FG%", pct: true },
   { key: "tpPct", label: "3P%", pct: true },
+  { key: "tpm", label: "3PM", int: true },
   { key: "ftPct", label: "FT%", pct: true },
   { key: "power", label: "BDL" },
 ];
