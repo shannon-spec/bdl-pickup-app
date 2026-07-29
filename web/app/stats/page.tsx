@@ -98,11 +98,67 @@ export default async function StatsPage({
           <>
             <AwardKey />
             <StatsTable rows={data.players} meId={meId} />
+            <PowerExplainer />
           </>
         )}
       </PageFrame>
       <MobileBottomBar active="home" />
     </>
+  );
+}
+
+function Factor({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <li className="flex flex-col gap-0.5">
+      <span className="text-[12.5px] font-bold text-[color:var(--text)]">{term}</span>
+      <span className="text-[12.5px] leading-snug text-[color:var(--text-3)]">
+        {children}
+      </span>
+    </li>
+  );
+}
+
+function PowerExplainer() {
+  return (
+    <section className="flex flex-col gap-4 rounded-[16px] bg-[color:var(--surface)] p-5 shadow-[inset_0_0_0_1px_var(--hairline-2)]">
+      <div className="flex flex-col gap-1">
+        <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[color:var(--text-3)]">
+          How the BDL Power Score works
+        </h2>
+        <p className="text-[13px] leading-relaxed text-[color:var(--text-2)]">
+          BDL is a single rating that blends four things, then scales the result
+          so an average player in the league and time frame you&apos;re viewing
+          lands around <strong>50</strong>.
+        </p>
+      </div>
+
+      <ul className="grid gap-3.5 sm:grid-cols-2">
+        <Factor term="Production">
+          Per-game box-score value: PTS + 1.5×(REB + AST) + 2.5×(STL + BLK) − TOV.
+        </Factor>
+        <Factor term="Efficiency">
+          Scaled by True Shooting % — points per shot, counting free throws — so
+          the same line rewards the better shooter.
+        </Factor>
+        <Factor term="Winning">
+          A small boost for players whose teams win more of their games.
+        </Factor>
+        <Factor term="Sample">
+          Early lines are pulled toward average until a player has more games, so
+          a single big night doesn&apos;t dominate.
+        </Factor>
+      </ul>
+
+      <p className="text-[12.5px] leading-relaxed text-[color:var(--text-3)]">
+        The blended score is anchored to whatever league and year you&apos;re
+        viewing: <strong className="text-[color:var(--text-2)]">~50</strong> is
+        average, <strong className="text-[color:var(--text-2)]">~75</strong> is
+        strong, and{" "}
+        <strong className="text-[color:var(--text-2)]">90–100+</strong> is elite.
+        It&apos;s never capped and never negative. The small “Nth&nbsp;pct” under
+        each rating is where that player ranks within the current filter.
+      </p>
+    </section>
   );
 }
 
