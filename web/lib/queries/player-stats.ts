@@ -307,14 +307,10 @@ export async function getLeaguePlayerStats(opts: {
   // ≈ 75, elite ≈ 90–100+. Linear, so it never caps and a standout season can
   // exceed 100; floored at 0 so weak lines never go negative. Centering on the
   // mean (not min/max) keeps a player's number driven by their own production.
-  // Anchor to the qualified players so provisional small-sample lines don't
-  // skew the scale; fall back to all players if none have qualified yet.
-  const qualifiedRaws = out
-    .filter((p) => p.gp > 0 && p.qualified)
-    .map((p) => p.power);
-  const raws = qualifiedRaws.length
-    ? qualifiedRaws
-    : out.filter((p) => p.gp > 0).map((p) => p.power);
+  // Anchor over every player with a game so the ~50 average stays stable and
+  // familiar (a typical player ≈ 50, stars 90–100+). Qualification only gates
+  // who appears in the ranking vs. the Qualifying list — it does not rescale.
+  const raws = out.filter((p) => p.gp > 0).map((p) => p.power);
   const meanRaw = raws.length
     ? raws.reduce((a, b) => a + b, 0) / raws.length
     : 0;
