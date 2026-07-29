@@ -296,6 +296,15 @@ export function StatsTable({
                             </span>
                           )}
                         </span>
+                      ) : c.key === "tpm" ? (
+                        <span className="inline-flex flex-col items-center leading-none gap-1">
+                          <span>{fmt(v, c.pct, c.int)}</span>
+                          {p.gp > 0 && (
+                            <span className="text-[9.5px] font-semibold tracking-[0.02em] text-[color:var(--text-4)] num">
+                              {(p.tpm / p.gp).toFixed(1)}/g
+                            </span>
+                          )}
+                        </span>
                       ) : (
                         fmt(v, c.pct, c.int)
                       )}
