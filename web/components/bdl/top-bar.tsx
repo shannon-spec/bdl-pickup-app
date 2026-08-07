@@ -11,6 +11,7 @@ import { db, players } from "@/lib/db";
 import { getUnreadAnnouncementCount } from "@/lib/queries/announcements";
 import { getUnreadMessageCount } from "@/lib/queries/messages";
 import { MoreMenu } from "./top-bar-more";
+import { MobileNav } from "./mobile-nav";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
@@ -72,11 +73,9 @@ export async function TopBar({
   const canSee = (item: NavItem) =>
     item.views.includes(view) && (isSignedIn || !item.signedInOnly);
   const nav = PRIMARY_NAV.filter(canSee);
-  const moreItems = MORE_NAV.filter(canSee).map((i) => ({
-    label: i.label,
-    href: i.href,
-    badge: i.badge,
-  }));
+  const plain = (i: NavItem) => ({ label: i.label, href: i.href, badge: i.badge });
+  const primaryItems = nav.map(plain);
+  const moreItems = MORE_NAV.filter(canSee).map(plain);
 
   const showSettings = view === "admin";
 
@@ -177,7 +176,9 @@ export async function TopBar({
         </nav>
 
         <div className="flex items-center gap-2">
-          <ThemeToggle className={DARK_CTRL} />
+          {/* Theme / admin / sign-out move into the mobile drawer below `sm`
+              so the bar still fits a 360px viewport. */}
+          <ThemeToggle className={cn(DARK_CTRL, "max-sm:hidden")} />
           {showSettings && (
             <Link
               href="/admin"
@@ -185,6 +186,7 @@ export async function TopBar({
               className={cn(
                 "relative inline-flex items-center justify-center w-[34px] h-[34px] rounded-[var(--r-lg)]",
                 DARK_CTRL,
+                "max-sm:hidden",
               )}
             >
               <Settings size={16} />
@@ -252,7 +254,7 @@ export async function TopBar({
               </Link>
             ))}
           {isSignedIn ? (
-            <form action={signOut}>
+            <form action={signOut} className="max-sm:hidden">
               <button
                 type="submit"
                 aria-label="Sign out"
@@ -272,11 +274,24 @@ export async function TopBar({
                 "inline-flex items-center justify-center h-[34px] px-3 rounded-[var(--r-lg)]",
                 "text-[12px] font-bold uppercase tracking-[0.06em]",
                 DARK_CTRL,
+                "max-sm:hidden",
               )}
             >
               Sign in
             </Link>
           )}
+
+          <MobileNav
+            primary={primaryItems}
+            more={moreItems}
+            active={active}
+            isSignedIn={isSignedIn}
+            isAdmin={view === "admin"}
+            profileHref={session?.playerId ? `/players/${session.playerId}` : null}
+            unreadCount={unreadCount}
+            signOutAction={signOut}
+            className={DARK_CTRL}
+          />
         </div>
       </div>
     </header>
