@@ -87,11 +87,13 @@ export function MobileNav({
     };
   }, [open]);
 
+  // Every row here is a dead end for someone who can't reach it: /messages
+  // bounces guests to /login and /settings is admin-only.
   const account: Item[] = [
-    { label: "Message Center", href: "/messages" },
+    ...(isSignedIn ? [{ label: "Message Center", href: "/messages" }] : []),
     ...(profileHref ? [{ label: "My Profile", href: profileHref }] : []),
     ...(isSignedIn ? [{ label: "Account", href: "/account" }] : []),
-    { label: "Settings", href: "/settings" },
+    ...(isAdmin ? [{ label: "Settings", href: "/settings" }] : []),
     ...(isAdmin ? [{ label: "Admin", href: "/admin" }] : []),
   ];
 

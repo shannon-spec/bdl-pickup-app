@@ -6,23 +6,14 @@ import { ThemeToggle } from "./theme-toggle";
 import { BasketballIcon } from "./sport-icons";
 import { signOut } from "@/lib/auth/actions";
 import { readSession } from "@/lib/auth/session";
-import { getViewCaps, type View } from "@/lib/auth/view";
+import { getViewCaps } from "@/lib/auth/view";
 import { db, players } from "@/lib/db";
 import { getUnreadAnnouncementCount } from "@/lib/queries/announcements";
 import { getUnreadMessageCount } from "@/lib/queries/messages";
 import { MoreMenu } from "./top-bar-more";
 import { MobileNav } from "./mobile-nav";
+import { visibleNav } from "./nav-items";
 import { cn } from "@/lib/utils";
-
-type NavItem = {
-  label: string;
-  href: string;
-  views: View[];
-  /** Hide from guests (no session). Profile-oriented surfaces. */
-  signedInOnly?: boolean;
-  /** Small badge after the label, e.g. "beta". */
-  badge?: string;
-};
 
 const LOCKUP_RATIO = 947 / 321; // aspect ratio of bdl-lockup-*.png (BDL x rivals)
 
@@ -39,27 +30,6 @@ const HERO_SCENE: React.CSSProperties = {
 const DARK_CTRL =
   "border border-white/15 bg-white/10 text-white/80 hover:text-white hover:bg-[rgba(120,185,255,0.38)] hover:border-[rgba(120,185,255,0.55)] transition-colors";
 
-// Primary nav — the few things most people want; the context switcher
-// (under the bar) handles which league/team is active.
-const PRIMARY_NAV: NavItem[] = [
-  { label: "Home", href: "/home", views: ["player", "commissioner", "admin"], signedInOnly: true },
-  { label: "Discover", href: "/discover", views: ["player", "commissioner", "admin"] },
-  { label: "Leaderboard", href: "/leaderboard", views: ["player", "commissioner", "admin"] },
-  { label: "Training", href: "/training", views: ["player", "commissioner", "admin"], signedInOnly: true, badge: "beta" },
-  { label: "Manage", href: "/manage", views: ["player", "commissioner", "admin"], signedInOnly: true },
-];
-
-// Everything else lives under the "More ▾" overflow menu.
-const MORE_NAV: NavItem[] = [
-  { label: "Games", href: "/games", views: ["player", "commissioner", "admin"] },
-  { label: "Players", href: "/players", views: ["player", "commissioner", "admin"] },
-  { label: "Stats", href: "/stats", views: ["player", "commissioner", "admin"], badge: "beta" },
-  { label: "Activity", href: "/activity", views: ["player", "commissioner", "admin"] },
-  { label: "Sponsorships", href: "/sponsor", views: ["player", "commissioner", "admin"], signedInOnly: true },
-  { label: "Leagues", href: "/leagues", views: ["commissioner", "admin"] },
-  { label: "Commissioners", href: "/admin/commissioners", views: ["admin"] },
-];
-
 export async function TopBar({
   active = "/",
 }: {
@@ -70,12 +40,7 @@ export async function TopBar({
   const view = caps.view;
 
   const isSignedIn = !!session;
-  const canSee = (item: NavItem) =>
-    item.views.includes(view) && (isSignedIn || !item.signedInOnly);
-  const nav = PRIMARY_NAV.filter(canSee);
-  const plain = (i: NavItem) => ({ label: i.label, href: i.href, badge: i.badge });
-  const primaryItems = nav.map(plain);
-  const moreItems = MORE_NAV.filter(canSee).map(plain);
+  const { primary: nav, more: moreItems } = visibleNav(view, isSignedIn);
 
   const showSettings = view === "admin";
 
@@ -132,16 +97,29 @@ export async function TopBar({
           "gap-4",
         )}
       >
-        <Link href="/home" aria-label="BDL home" className="min-w-0">
-          <Image
-            src="/bdl-lockup-dark.png"
-            alt="BDL · Ball Don't Lie"
-            width={Math.round(38 * LOCKUP_RATIO)}
-            height={38}
-            priority
-            style={{ height: 38, width: "auto" }}
+        <div className="flex items-center gap-2 min-w-0">
+          <MobileNav
+            primary={nav}
+            more={moreItems}
+            active={active}
+            isSignedIn={isSignedIn}
+            isAdmin={view === "admin"}
+            profileHref={session?.playerId ? `/players/${session.playerId}` : null}
+            unreadCount={unreadCount}
+            signOutAction={signOut}
+            className={DARK_CTRL}
           />
-        </Link>
+          <Link href="/home" aria-label="BDL home" className="min-w-0">
+            <Image
+              src="/bdl-lockup-dark.png"
+              alt="BDL · Ball Don't Lie"
+              width={Math.round(38 * LOCKUP_RATIO)}
+              height={38}
+              priority
+              style={{ height: 38, width: "auto" }}
+            />
+          </Link>
+        </div>
 
         <nav className="flex items-center justify-center gap-1" aria-label="Primary">
           {nav.map((item) => {
@@ -280,18 +258,6 @@ export async function TopBar({
               Sign in
             </Link>
           )}
-
-          <MobileNav
-            primary={primaryItems}
-            more={moreItems}
-            active={active}
-            isSignedIn={isSignedIn}
-            isAdmin={view === "admin"}
-            profileHref={session?.playerId ? `/players/${session.playerId}` : null}
-            unreadCount={unreadCount}
-            signOutAction={signOut}
-            className={DARK_CTRL}
-          />
         </div>
       </div>
     </header>

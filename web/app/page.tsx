@@ -3,7 +3,12 @@ import Image from "next/image";
 import { ChevronRight, Shield, Users, Smartphone } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { readSession } from "@/lib/auth/session";
+import { getViewCaps } from "@/lib/auth/view";
 import { signOut } from "@/lib/auth/actions";
+import { getUnreadAnnouncementCount } from "@/lib/queries/announcements";
+import { getUnreadMessageCount } from "@/lib/queries/messages";
+import { MobileNav } from "@/components/bdl/mobile-nav";
+import { visibleNav } from "@/components/bdl/nav-items";
 import { getRememberedLogin } from "@/lib/cookies/last-login";
 import { db, players } from "@/lib/db";
 import { emailHash } from "@/lib/crypto/secrets";
@@ -96,6 +101,17 @@ async function resolveKnown(): Promise<Known | null> {
 export default async function FrontDoor() {
   const known = await resolveKnown();
 
+  // The front door has its own header rather than <TopBar />, so it needs to
+  // assemble the drawer's inputs itself.
+  const session = await readSession();
+  const caps = await getViewCaps(session);
+  const isSignedIn = !!session;
+  const { primary, more } = visibleNav(caps.view, isSignedIn);
+  const unreadCount = session?.playerId
+    ? (await getUnreadAnnouncementCount(session.playerId)) +
+      (await getUnreadMessageCount(session.playerId))
+    : 0;
+
   return (
     <main className="flex items-start justify-center bg-[color:var(--bg)] px-0 sm:px-6 py-0 sm:py-6">
       <div className="w-full max-w-[750px] flex flex-col pb-8 overflow-hidden border-0 sm:border border-[#C4C2BA] rounded-none sm:rounded-[20px] shadow-none sm:shadow-[0_8px_34px_rgba(0,0,0,.10)] bg-[color:var(--bg)]">
@@ -110,16 +126,28 @@ export default async function FrontDoor() {
             backgroundPosition: "center, center 22%",
           }}
         >
-          <Link href="/" aria-label="BDL home" className="min-w-0">
-            <Image
-              src="/bdl-lockup-dark.png"
-              alt="BDL · rivals"
-              width={Math.round((43 * 947) / 321)}
-              height={43}
-              priority
-              style={{ height: 43, width: "auto" }}
+          <div className="flex items-center gap-2 min-w-0">
+            <MobileNav
+              primary={primary}
+              more={more}
+              isSignedIn={isSignedIn}
+              isAdmin={caps.view === "admin"}
+              profileHref={session?.playerId ? `/players/${session.playerId}` : null}
+              unreadCount={unreadCount}
+              signOutAction={signOut}
+              className="border border-white/15 bg-white/10 text-white/80 hover:text-white hover:bg-[rgba(120,185,255,0.38)] hover:border-[rgba(120,185,255,0.55)] transition-colors"
             />
-          </Link>
+            <Link href="/" aria-label="BDL home" className="min-w-0">
+              <Image
+                src="/bdl-lockup-dark.png"
+                alt="BDL · rivals"
+                width={Math.round((43 * 947) / 321)}
+                height={43}
+                priority
+                style={{ height: 43, width: "auto" }}
+              />
+            </Link>
+          </div>
           {known?.hasSession ? (
             <form action={signOut}>
               <button
