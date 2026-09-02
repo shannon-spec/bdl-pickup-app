@@ -145,10 +145,16 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfile 
     (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null;
 
   const completed = myGames.filter(isComplete);
+  // Career rates are league play only: the "of N nights" denominator and
+  // the per-league breakdown below are both summed per league, so folding
+  // league-less tournament games into the numerator made the card
+  // disagree with itself (and with the league-scoped home strip). The
+  // Last 10 log below still lists every game, tournaments included.
+  const leaguePlay = completed.filter((g) => g.leagueId !== null);
 
   let totalWins = 0;
   let totalLosses = 0;
-  for (const g of completed) {
+  for (const g of leaguePlay) {
     const side = sideMap.get(g.id);
     const w = winOf(g);
     if (!side || !w || w === "Tie") continue;
@@ -161,8 +167,8 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfile 
   // Streak — most recent first
   let streakType: "W" | "L" | null = null;
   let streakCount = 0;
-  for (let i = completed.length - 1; i >= 0; i--) {
-    const g = completed[i];
+  for (let i = leaguePlay.length - 1; i >= 0; i--) {
+    const g = leaguePlay[i];
     const side = sideMap.get(g.id);
     const w = winOf(g);
     if (!side || !w || w === "Tie") break;

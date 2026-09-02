@@ -350,6 +350,13 @@ export async function getLeaderboard(opts: {
         ? inArray(games.leagueId, opts.scopeLeagueIds)
         : sql`false`
       : undefined,
+    // League play only. Tournament games carry no league_id, so in admin
+    // view (scopeLeagueIds = null, no league filter at all) they used to
+    // land in these boards and inflate records against a league-nights
+    // denominator they were never part of — the home strip is league-
+    // scoped, so the two surfaces disagreed. Tournament runs have their
+    // own board on the team page (getTeamLeaderboard).
+    sql`${games.leagueId} is not null`,
     yearPrefix ? sql`${games.gameDate}::text LIKE ${yearPrefix + "%"}` : undefined,
   );
 

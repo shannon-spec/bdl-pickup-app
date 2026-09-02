@@ -89,6 +89,9 @@ export async function getLeaguePlayerStats(opts: {
         : sql`false`
       : undefined,
     yearPrefix ? sql`${games.gameDate}::text LIKE ${yearPrefix + "%"}` : undefined,
+    // League play only — same reason as getLeaderboard: league-less
+    // tournament games otherwise slip into admin view's unfiltered pool.
+    sql`${games.leagueId} is not null`,
     // Stat tracking begins this week.
     sql`${games.gameDate} >= ${STATS_START_DATE}`,
   );
