@@ -36,6 +36,38 @@ export type StatPlayer = {
 
 type Row = Record<StatKey, string>;
 
+// Claude downsamples images past ~1568px on the long edge anyway, so sending
+// more resolution buys nothing. Re-encoding as JPEG keeps 8 phone photos well
+// under Vercel's ~4.5MB request-body limit (and converts HEIC where supported).
+const MAX_EDGE = 1600;
+async function shrinkImage(file: File): Promise<File> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_EDGE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.fillStyle = "#fff"; // flatten transparent PNGs onto white
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((r) =>
+      canvas.toBlob(r, "image/jpeg", 0.85),
+    );
+    if (!blob || (scale === 1 && blob.size >= file.size && file.type !== "image/heic"))
+      return file;
+    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", {
+      type: "image/jpeg",
+    });
+  } catch {
+    return file; // undecodable — let the server report it
+  }
+}
+
 const emptyRow = (): Row =>
   Object.fromEntries(COLUMNS.map((c) => [c.key, ""])) as Row;
 
@@ -100,11 +132,29 @@ export function BoxScoreEditor({
           players.map((p) => ({ id: p.id, name: `${p.firstName} ${p.lastName}` })),
         ),
       );
-      for (const f of files.slice(0, 8)) fd.append("images", f);
+      const shrunk = await Promise.all(files.slice(0, 8).map(shrinkImage));
+      for (const f of shrunk) fd.append("images", f);
       const res = await fetch("/api/box-score-ocr", { method: "POST", body: fd });
-      const data = await res.json();
+      const text = await res.text();
+      let data: {
+        error?: string;
+        matched?: Record<string, Record<string, number | null>>;
+        unmatched?: string[];
+      } = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        // Non-JSON reply (e.g. Vercel's plain-text 413 or a timeout page).
+      }
       if (!res.ok) {
-        setError(data.error ?? "Could not read the image.");
+        setError(
+          data.error ??
+            (res.status === 413
+              ? "Images are too large to upload. Try fewer images at once."
+              : res.status === 504
+                ? "Reading the images timed out. Try fewer images at once."
+                : "Could not read the image."),
+        );
         return;
       }
       const matched: Record<string, Record<string, number | null>> = data.matched ?? {};
