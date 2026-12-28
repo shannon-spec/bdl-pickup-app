@@ -20,15 +20,9 @@ export const PRIMARY_NAV: NavItem[] = [
   { label: "Games", href: "/games", views: ["player", "commissioner", "admin"] },
   { label: "Stats", href: "/stats", views: ["player", "commissioner", "admin"] },
   { label: "Leaderboard", href: "/leaderboard", views: ["player", "commissioner", "admin"] },
+  { label: "Players", href: "/players", views: ["player", "commissioner", "admin"] },
   { label: "Discover", href: "/discover", views: ["player", "commissioner", "admin"] },
   { label: "Manage", href: "/manage", views: ["player", "commissioner", "admin"], signedInOnly: true },
-];
-
-// Everything else lives under the "More ▾" overflow menu (desktop) or the
-// "More" group of the mobile drawer.
-export const MORE_NAV: NavItem[] = [
-  { label: "Players", href: "/players", views: ["player", "commissioner", "admin"] },
-  { label: "Commissioners", href: "/admin/commissioners", views: ["admin"] },
 ];
 
 /**
@@ -43,8 +37,5 @@ export function visibleNav(view: View, isSignedIn: boolean) {
     href: i.href,
     badge: i.badge,
   });
-  return {
-    primary: PRIMARY_NAV.filter(canSee).map(plain),
-    more: MORE_NAV.filter(canSee).map(plain),
-  };
+  return PRIMARY_NAV.filter(canSee).map(plain);
 }

@@ -43,7 +43,6 @@ const ICONS: Record<string, React.ReactNode> = {
  */
 export function MobileNav({
   primary,
-  more,
   active,
   isSignedIn,
   isAdmin,
@@ -53,7 +52,6 @@ export function MobileNav({
   className,
 }: {
   primary: Item[];
-  more: Item[];
   active?: string;
   isSignedIn: boolean;
   isAdmin: boolean;
@@ -154,12 +152,6 @@ export function MobileNav({
               <Section
                 heading="Navigate"
                 items={primary}
-                active={active}
-                onNavigate={() => setOpen(false)}
-              />
-              <Section
-                heading="More"
-                items={more}
                 active={active}
                 onNavigate={() => setOpen(false)}
               />

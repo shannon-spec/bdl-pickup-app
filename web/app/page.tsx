@@ -106,7 +106,7 @@ export default async function FrontDoor() {
   const session = await readSession();
   const caps = await getViewCaps(session);
   const isSignedIn = !!session;
-  const { primary, more } = visibleNav(caps.view, isSignedIn);
+  const primary = visibleNav(caps.view, isSignedIn);
   const unreadCount = session?.playerId
     ? (await getUnreadAnnouncementCount(session.playerId)) +
       (await getUnreadMessageCount(session.playerId))
@@ -130,7 +130,6 @@ export default async function FrontDoor() {
             <div className="sm:hidden">
               <MobileNav
                 primary={primary}
-                more={more}
                 isSignedIn={isSignedIn}
                 isAdmin={caps.view === "admin"}
                 profileHref={session?.playerId ? `/players/${session.playerId}` : null}

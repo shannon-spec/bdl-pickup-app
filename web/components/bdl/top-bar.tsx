@@ -10,7 +10,6 @@ import { getViewCaps } from "@/lib/auth/view";
 import { db, players } from "@/lib/db";
 import { getUnreadAnnouncementCount } from "@/lib/queries/announcements";
 import { getUnreadMessageCount } from "@/lib/queries/messages";
-import { MoreMenu } from "./top-bar-more";
 import { MobileNav } from "./mobile-nav";
 import { visibleNav } from "./nav-items";
 import { cn } from "@/lib/utils";
@@ -40,7 +39,7 @@ export async function TopBar({
   const view = caps.view;
 
   const isSignedIn = !!session;
-  const { primary: nav, more: moreItems } = visibleNav(view, isSignedIn);
+  const nav = visibleNav(view, isSignedIn);
 
   const showSettings = view === "admin";
 
@@ -100,7 +99,6 @@ export async function TopBar({
         <div className="flex items-center gap-2 min-w-0">
           <MobileNav
             primary={nav}
-            more={moreItems}
             active={active}
             isSignedIn={isSignedIn}
             isAdmin={view === "admin"}
@@ -134,7 +132,7 @@ export async function TopBar({
                   isActive
                     ? "bg-[rgba(120,185,255,0.44)] text-white"
                     : "text-white/55",
-                  // Six items need ~1024px; below that the drawer takes over.
+                  // Seven items need ~1024px; below that the drawer takes over.
                   "max-lg:hidden",
                 )}
                 data-active={isActive || undefined}
@@ -150,7 +148,6 @@ export async function TopBar({
               </Link>
             );
           })}
-          <MoreMenu items={moreItems} active={active} />
         </nav>
 
         <div className="flex items-center gap-2">
