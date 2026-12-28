@@ -39,7 +39,6 @@ const VIEWS = {
     label: "Per game",
     defaultSort: "power",
     cols: [
-      POWER,
       GP,
       { key: "pts", label: "PTS", name: "Points per game", value: (p) => p.ppg },
       { key: "reb", label: "REB", name: "Rebounds per game", value: (p) => p.rpg },
@@ -49,6 +48,7 @@ const VIEWS = {
       { key: "tpm", label: "3PM", name: "Threes made per game", value: (p) => perGame(p.tpm, p.gp) },
       FG_PCT,
       TP_PCT,
+      POWER,
     ],
   },
   total: {
@@ -555,6 +555,12 @@ function PhoneList({
   minGames,
   places,
 }: RowsProps & { sortCol: Col }) {
+  // The rating is the last table column, but its chip leads so the default
+  // sort is visible without scrolling the row.
+  const chips = [
+    ...cols.filter((c) => c.key === "power"),
+    ...cols.filter((c) => c.key !== "power"),
+  ];
   // Up to three supporting stats that aren't already the headline number.
   const support = cols
     .filter((c) => c.key !== sortCol.key && c.key !== "gp" && c.key !== "power" && !c.text)
@@ -566,7 +572,7 @@ function PhoneList({
         aria-label="Sort by"
         className="-mx-[clamp(14px,3vw,28px)] flex gap-1.5 overflow-x-auto px-[clamp(14px,3vw,28px)] py-0.5 [scrollbar-width:none]"
       >
-        {cols.map((c) => {
+        {chips.map((c) => {
           const active = c.key === sort.key;
           return (
             <button
@@ -642,6 +648,8 @@ function DesktopTable({ rows, cols, sort, onSort, meId, awards, minGames, places
         ? "text-[color:var(--brand-ink)]"
         : "text-[color:var(--text-3)] hover:text-[color:var(--text)]"
     }`;
+  // Keep the rating on screen when a narrow window scrolls the table.
+  const pinned = (c: Col) => (c.key === "power" ? "sticky right-0" : "");
   return (
     <div className="hidden overflow-x-auto rounded-[16px] bg-[color:var(--surface)] sm:block">
       <table className="w-full border-separate border-spacing-0">
@@ -658,7 +666,7 @@ function DesktopTable({ rows, cols, sort, onSort, meId, awards, minGames, places
               </button>
             </th>
             {cols.map((c) => (
-              <th key={c.key} scope="col" aria-sort={ariaSort(c.key)} className="px-3 last:pr-5">
+              <th key={c.key} scope="col" aria-sort={ariaSort(c.key)} className={`bg-[color:var(--surface)] px-3 last:pr-5 ${pinned(c)}`}>
                 <button
                   type="button"
                   title={c.name}
@@ -715,7 +723,7 @@ function DesktopTable({ rows, cols, sort, onSort, meId, awards, minGames, places
                 {cols.map((c) => (
                   <td
                     key={c.key}
-                    className={`whitespace-nowrap px-3 text-right text-[14px] last:pr-5 num ${cell} ${
+                    className={`whitespace-nowrap px-3 text-right text-[14px] last:pr-5 num ${pinned(c)} ${cell} ${
                       c.key === sort.key
                         ? "font-extrabold text-[color:var(--text)]"
                         : "font-medium text-[color:var(--text-2)]"
