@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { decryptPlayerPii } from "@/lib/crypto/player";
 import {
   db,
@@ -7,360 +8,289 @@ import {
   leaguePlayers,
   games,
   gameRoster,
+  gameStats,
   type Player,
 } from "@/lib/db";
+import { computeAwards, type Award } from "@/components/bdl/awards";
+import { getLeaderboard } from "@/lib/queries/leaderboard";
+import {
+  getLeaguePlayerStats,
+  STATS_START_DATE,
+  type StatLine,
+} from "@/lib/queries/player-stats";
+
+export type GameResult = "W" | "L" | "T";
+
+/** 1-indexed place among `of` ranked players. Equal values share a place. */
+export type Place = { place: number; of: number };
 
 export type PlayerLeagueStat = {
   leagueId: string;
   leagueName: string;
   wins: number;
   losses: number;
+  /** Null until the player has a decided game. */
   pct: number | null;
-  rank: number | null; // 1-indexed within the league among rate-eligible players
-  // Attendance metric — same denominator as the home dashboard's
-  // Games Played stat: how many of this league's completed nights the
-  // player suited up for.
+  /** Same ranking and minimum games as the Leaderboard page. */
+  pctPlace: Place | null;
+  /** Games needed for a win % ranking. */
+  minGames: number;
   played: number;
-  leagueNights: number;
+  leagueGames: number;
   playedPct: number | null;
-  playedRank: number | null;
+  playedPlace: Place | null;
+  gameWinners: number;
+  streak: { result: "W" | "L"; count: number } | null;
+  /** Up to ten most recent results, oldest first. */
+  form: GameResult[];
 };
 
-export type PlayerLastN = {
+export type GameLogRow = {
   id: string;
   date: string | null;
-  leagueName: string | null;
+  leagueId: string | null;
+  /** League or tournament name. */
+  eventName: string | null;
+  opName: string;
+  result: GameResult;
   myScore: number | null;
   opScore: number | null;
-  isWin: boolean;
-  opName: string;
+  /** Null when no box score was entered for the player. */
+  box: {
+    pts: number;
+    reb: number;
+    ast: number;
+    stl: number;
+    blk: number;
+    tpm: number;
+    fgm: number;
+    fga: number;
+  } | null;
 };
 
 export type PlayerProfile = {
   player: Player;
-  totalWins: number;
-  totalLosses: number;
-  totalGames: number;
-  totalWinPct: number | null;
-  streakType: "W" | "L" | null;
-  streakCount: number;
-  leagueCount: number;
-  // Career attendance — sum across all the player's leagues.
-  careerLeagueNights: number;
-  careerPlayedPct: number | null;
-  // The league where the player is most active. Used by the hero to
-  // surface a single rank for Win % + Games Played %. Null when the
-  // player has no completed games anywhere.
-  topLeague: {
-    id: string;
-    name: string;
-    winRank: number | null;
-    playedRank: number | null;
-  } | null;
   byLeague: PlayerLeagueStat[];
-  lastN: PlayerLastN[];
+  /** Every completed game, newest first, tournaments included. */
+  gameLog: GameLogRow[];
 };
 
+type GameRow = typeof games.$inferSelect;
+
+const winnerOf = (g: GameRow): "A" | "B" | "Tie" | null => {
+  if (g.winTeam) return g.winTeam;
+  if (g.scoreA === null || g.scoreB === null) return null;
+  return g.scoreA > g.scoreB ? "A" : g.scoreB > g.scoreA ? "B" : "Tie";
+};
+
+/** Place of `mine` among `values`, highest first. */
+const placeOf = (mine: number, values: number[]): Place => ({
+  place: 1 + values.filter((v) => v > mine).length,
+  of: values.length,
+});
+
+/** Cached per request so page metadata and the page share one lookup. */
+export const getProfilePlayer = cache(
+  async (playerId: string): Promise<Player | null> => {
+    const [raw] = await db
+      .select()
+      .from(players)
+      .where(eq(players.id, playerId))
+      .limit(1);
+    // Decrypt PII fields (cell, email, birthday) once at the read
+    // boundary so the rest of the app can use plain values.
+    return raw ? decryptPlayerPii(raw) : null;
+  },
+);
+
 export async function getPlayerProfile(playerId: string): Promise<PlayerProfile | null> {
-  const [raw] = await db
-    .select()
-    .from(players)
-    .where(eq(players.id, playerId))
-    .limit(1);
-  if (!raw) return null;
-  // Decrypt PII fields (cell, email, birthday) once at the read
-  // boundary so the rest of the app can use plain values.
-  const player = decryptPlayerPii(raw);
+  const player = await getProfilePlayer(playerId);
+  if (!player) return null;
 
-  // All games where the player was on side A or B
-  const rosterRows = await db
-    .select({
-      gameId: gameRoster.gameId,
-      side: gameRoster.side,
-    })
-    .from(gameRoster)
-    .where(
-      and(
-        eq(gameRoster.playerId, playerId),
-        inArray(gameRoster.side, ["A", "B"]),
-      ),
-    );
-
-  const myGameIds = rosterRows.map((r) => r.gameId);
-  if (myGameIds.length === 0) {
-    const myLeagues = await db
-      .select({
-        id: leagues.id,
-        name: leagues.name,
-      })
-      .from(leagues)
-      .innerJoin(leaguePlayers, eq(leaguePlayers.leagueId, leagues.id))
-      .where(eq(leaguePlayers.playerId, playerId))
-      .orderBy(asc(leagues.name));
-    return {
-      player,
-      totalWins: 0,
-      totalLosses: 0,
-      totalGames: 0,
-      totalWinPct: null,
-      streakType: null,
-      streakCount: 0,
-      leagueCount: myLeagues.length,
-      careerLeagueNights: 0,
-      careerPlayedPct: null,
-      topLeague: null,
-      byLeague: myLeagues.map((l) => ({
-        leagueId: l.id,
-        leagueName: l.name,
-        wins: 0,
-        losses: 0,
-        pct: null,
-        rank: null,
-        played: 0,
-        leagueNights: 0,
-        playedPct: null,
-        playedRank: null,
-      })),
-      lastN: [],
-    };
-  }
-  const sideMap = new Map(rosterRows.map((r) => [r.gameId, r.side]));
-
-  const myGames = await db
-    .select()
-    .from(games)
-    .where(inArray(games.id, myGameIds))
-    .orderBy(asc(games.gameDate));
-
-  const winOf = (g: (typeof myGames)[number]): "A" | "B" | "Tie" | null => {
-    if (g.winTeam) return g.winTeam;
-    if (g.scoreA !== null && g.scoreB !== null) {
-      if (g.scoreA > g.scoreB) return "A";
-      if (g.scoreB > g.scoreA) return "B";
-      return "Tie";
-    }
-    return null;
-  };
-  const isComplete = (g: (typeof myGames)[number]) =>
-    (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null;
-
-  const completed = myGames.filter(isComplete);
-  // Career rates are league play only: the "of N nights" denominator and
-  // the per-league breakdown below are both summed per league, so folding
-  // league-less tournament games into the numerator made the card
-  // disagree with itself (and with the league-scoped home strip). The
-  // Last 10 log below still lists every game, tournaments included.
-  const leaguePlay = completed.filter((g) => g.leagueId !== null);
-
-  let totalWins = 0;
-  let totalLosses = 0;
-  for (const g of leaguePlay) {
-    const side = sideMap.get(g.id);
-    const w = winOf(g);
-    if (!side || !w || w === "Tie") continue;
-    if (side === w) totalWins++;
-    else totalLosses++;
-  }
-  const totalGames = totalWins + totalLosses;
-  const totalWinPct = totalGames > 0 ? (totalWins / totalGames) * 100 : null;
-
-  // Streak — most recent first
-  let streakType: "W" | "L" | null = null;
-  let streakCount = 0;
-  for (let i = leaguePlay.length - 1; i >= 0; i--) {
-    const g = leaguePlay[i];
-    const side = sideMap.get(g.id);
-    const w = winOf(g);
-    if (!side || !w || w === "Tie") break;
-    const won = side === w;
-    if (streakType === null) {
-      streakType = won ? "W" : "L";
-      streakCount = 1;
-    } else if (streakType === (won ? "W" : "L")) streakCount++;
-    else break;
-  }
-
-  // Per-league breakdown
-  const myLeagues = await db
-    .select({
-      id: leagues.id,
-      name: leagues.name,
-    })
-    .from(leagues)
-    .innerJoin(leaguePlayers, eq(leaguePlayers.leagueId, leagues.id))
-    .where(eq(leaguePlayers.playerId, playerId))
-    .orderBy(asc(leagues.name));
-
-  const byLeague: PlayerLeagueStat[] = [];
-  for (const l of myLeagues) {
-    const inLeague = completed.filter((g) => g.leagueId === l.id);
-    let w = 0,
-      ll = 0;
-    for (const g of inLeague) {
-      const side = sideMap.get(g.id);
-      const win = winOf(g);
-      if (!side || !win || win === "Tie") continue;
-      if (side === win) w++;
-      else ll++;
-    }
-    const total = w + ll;
-    const pct = total > 0 ? (w / total) * 100 : null;
-
-    // Pull league rosters once and derive both ranks (Win %, Played %)
-    // from the same dataset.
-    const allRosterRows = await db
-      .select({
-        gameId: gameRoster.gameId,
-        playerId: gameRoster.playerId,
-        side: gameRoster.side,
-      })
+  const [rosterRows, statRows, myLeagues] = await Promise.all([
+    db
+      .select({ side: gameRoster.side, game: games })
       .from(gameRoster)
       .innerJoin(games, eq(games.id, gameRoster.gameId))
       .where(
         and(
-          eq(games.leagueId, l.id),
+          eq(gameRoster.playerId, playerId),
           inArray(gameRoster.side, ["A", "B"]),
         ),
-      );
-    const allLeagueGames = await db
-      .select()
-      .from(games)
-      .where(eq(games.leagueId, l.id));
-    const completedGames = allLeagueGames.filter(isComplete);
-    const leagueNights = completedGames.length;
-    const completedById = new Map(completedGames.map((g) => [g.id, g]));
+      ),
+    db.select().from(gameStats).where(eq(gameStats.playerId, playerId)),
+    db
+      .select({ id: leagues.id, name: leagues.name })
+      .from(leagues)
+      .innerJoin(leaguePlayers, eq(leaguePlayers.leagueId, leagues.id))
+      .where(eq(leaguePlayers.playerId, playerId))
+      .orderBy(asc(leagues.name)),
+  ]);
+  const statByGame = new Map(statRows.map((s) => [s.gameId, s]));
 
-    // Per-player W/L (decisions) AND played games (any completed game
-    // they were rostered for, even ties).
-    const stats = new Map<string, { w: number; l: number; played: number }>();
-    for (const r of allRosterRows) {
-      const g = completedById.get(r.gameId);
-      if (!g) continue;
-      const cur = stats.get(r.playerId) ?? { w: 0, l: 0, played: 0 };
-      cur.played++;
-      const win = winOf(g);
-      if (win && win !== "Tie") {
-        if (r.side === win) cur.w++;
-        else cur.l++;
-      }
-      stats.set(r.playerId, cur);
-    }
+  const newestFirst = (a: GameRow, b: GameRow) =>
+    (b.gameDate ?? "").localeCompare(a.gameDate ?? "") ||
+    (b.gameTime ?? "").localeCompare(a.gameTime ?? "");
 
-    // Rank by Win % — only players with ≥10% league games qualify.
-    let rank: number | null = null;
-    if (pct !== null) {
-      const minGames = Math.max(1, Math.ceil(leagueNights * 0.1));
-      const ranked = Array.from(stats.entries())
-        .filter(([, s]) => s.w + s.l >= minGames)
-        .map(([id, s]) => ({
-          id,
-          pct: s.w + s.l > 0 ? (s.w / (s.w + s.l)) * 100 : 0,
-          wins: s.w,
-        }))
-        .sort((a, b) => b.pct - a.pct || b.wins - a.wins);
-      const idx = ranked.findIndex((r) => r.id === playerId);
-      if (idx >= 0) rank = idx + 1;
-    }
-
-    // Rank by Games Played % — straight ordinal across everyone in
-    // the league. Ties broken by raw played count.
-    let playedRank: number | null = null;
-    const myPlayed = stats.get(playerId)?.played ?? 0;
-    const playedPct =
-      leagueNights > 0 ? (myPlayed / leagueNights) * 100 : null;
-    if (playedPct !== null && myPlayed > 0) {
-      const ranked = Array.from(stats.entries())
-        .map(([id, s]) => ({
-          id,
-          played: s.played,
-        }))
-        .sort((a, b) => b.played - a.played);
-      const idx = ranked.findIndex((r) => r.id === playerId);
-      if (idx >= 0) playedRank = idx + 1;
-    }
-
-    byLeague.push({
-      leagueId: l.id,
-      leagueName: l.name,
-      wins: w,
-      losses: ll,
-      pct,
-      rank,
-      played: myPlayed,
-      leagueNights,
-      playedPct,
-      playedRank,
+  const gameLog: GameLogRow[] = [];
+  for (const { side, game: g } of [...rosterRows].sort((a, b) =>
+    newestFirst(a.game, b.game),
+  )) {
+    const winner = winnerOf(g);
+    if (!winner) continue;
+    const s = statByGame.get(g.id);
+    gameLog.push({
+      id: g.id,
+      date: g.gameDate,
+      leagueId: g.leagueId,
+      eventName: g.leagueName ?? g.tournamentName,
+      opName: side === "A" ? g.teamBName : g.teamAName,
+      result: winner === "Tie" ? "T" : winner === side ? "W" : "L",
+      myScore: side === "A" ? g.scoreA : g.scoreB,
+      opScore: side === "A" ? g.scoreB : g.scoreA,
+      box: s
+        ? {
+            pts: s.points ?? 0,
+            reb: s.rebounds ?? 0,
+            ast: s.assists ?? 0,
+            stl: s.steals ?? 0,
+            blk: s.blocks ?? 0,
+            tpm: s.tpm ?? 0,
+            fgm: s.fgm ?? 0,
+            fga: s.fga ?? 0,
+          }
+        : null,
     });
   }
 
-  // Career attendance = sum of league nights across all the player's
-  // leagues; played count is the sum of per-league played values.
-  const careerLeagueNights = byLeague.reduce(
-    (n, s) => n + s.leagueNights,
-    0,
-  );
-  const careerPlayed = byLeague.reduce((n, s) => n + s.played, 0);
-  const careerPlayedPct =
-    careerLeagueNights > 0
-      ? (careerPlayed / careerLeagueNights) * 100
-      : null;
+  const byLeague = await Promise.all(
+    myLeagues.map(async (l): Promise<PlayerLeagueStat> => {
+      // Reuse the leaderboard so a player's numbers and places always
+      // match what that page shows.
+      const board = await getLeaderboard({ leagueId: l.id, scopeLeagueIds: [l.id] });
+      const me = board.players.find((p) => p.id === playerId);
+      const played = me?.gamesPlayed ?? 0;
+      const decided = me ? me.wins + me.losses : 0;
 
-  // Pick the league the player is most active in for the hero's rank
-  // surfacing — most games played wins, ties broken by name.
-  const topLeagueRow = [...byLeague].sort(
-    (a, b) =>
-      b.played - a.played || a.leagueName.localeCompare(b.leagueName),
-  )[0];
-  const topLeague =
-    topLeagueRow && topLeagueRow.played > 0
-      ? {
-          id: topLeagueRow.leagueId,
-          name: topLeagueRow.leagueName,
-          winRank: topLeagueRow.rank,
-          playedRank: topLeagueRow.playedRank,
-        }
-      : null;
+      const results = gameLog
+        .filter((g) => g.leagueId === l.id)
+        .map((g) => g.result);
+      const last = results[0];
+      let count = 0;
+      while (count < results.length && results[count] === last) count++;
 
-  // Last 10
-  const lastN: PlayerLastN[] = completed
-    .slice(-10)
-    .reverse()
-    .map((g) => {
-      const side = sideMap.get(g.id);
-      const win = winOf(g);
-      const isWin = !!side && win === side;
-      const myScore = side === "A" ? g.scoreA : g.scoreB;
-      const opScore = side === "A" ? g.scoreB : g.scoreA;
-      const opName =
-        side === "A" ? g.teamBName ?? "Dark" : g.teamAName ?? "White";
       return {
-        id: g.id,
-        date: g.gameDate,
-        leagueName: g.leagueName,
-        myScore,
-        opScore,
-        isWin,
-        opName,
+        leagueId: l.id,
+        leagueName: l.name,
+        wins: me?.wins ?? 0,
+        losses: me?.losses ?? 0,
+        pct: me && decided > 0 ? me.pct : null,
+        pctPlace: me?.qualified
+          ? placeOf(me.pct, board.players.filter((p) => p.qualified).map((p) => p.pct))
+          : null,
+        minGames: board.minGames,
+        played,
+        leagueGames: board.totalCompleted,
+        playedPct:
+          board.totalCompleted > 0 ? (played / board.totalCompleted) * 100 : null,
+        playedPlace:
+          played > 0
+            ? placeOf(
+                played,
+                board.players.map((p) => p.gamesPlayed).filter((n) => n > 0),
+              )
+            : null,
+        gameWinners: me?.gameWinnerCount ?? 0,
+        streak: last === "W" || last === "L" ? { result: last, count } : null,
+        form: results.slice(0, 10).reverse(),
       };
-    });
+    }),
+  );
 
-  return {
-    player,
-    totalWins,
-    totalLosses,
-    totalGames,
-    totalWinPct,
-    streakType,
-    streakCount,
-    leagueCount: myLeagues.length,
-    careerLeagueNights,
-    careerPlayedPct,
-    topLeague,
-    byLeague,
-    lastN,
-  };
+  return { player, byLeague, gameLog };
 }
 
-// Suppress unused-import warnings
-export const __profileMarker = sql`/* profile */`;
-void desc;
+export type SeasonStat = {
+  key: string;
+  label: string;
+  /** Spelled-out name for tooltips and screen readers. */
+  name: string;
+  text: string;
+  place: Place | null;
+  /** Supporting line: best game, or makes and attempts. */
+  note: string | null;
+};
+
+export type SeasonStats = {
+  line: StatLine;
+  ratingPlace: Place | null;
+  /** Box scores needed to be ranked. */
+  minGames: number;
+  awards: Award[];
+  stats: SeasonStat[];
+};
+
+/**
+ * A player's box-score averages in one league, with their place among ranked
+ * players. Same numbers and qualifying rule as the Stats page. Null when the
+ * player has no box scores there.
+ */
+export async function getPlayerSeasonStats(
+  playerId: string,
+  leagueId: string,
+  gameLog: GameLogRow[],
+): Promise<SeasonStats | null> {
+  const data = await getLeaguePlayerStats({ leagueId, scopeLeagueIds: [leagueId] });
+  const line = data.players.find((p) => p.id === playerId);
+  if (!line) return null;
+
+  const ranked = data.players.filter((p) => p.qualified);
+  const boxes = gameLog.flatMap((g) =>
+    g.leagueId === leagueId && g.box && (g.date ?? "") >= STATS_START_DATE
+      ? [g.box]
+      : [],
+  );
+  const best = (key: "pts" | "reb" | "ast" | "stl" | "blk" | "tpm") =>
+    boxes.length > 0 ? `High ${Math.max(...boxes.map((b) => b[key]))}` : null;
+
+  const stat = (
+    key: string,
+    label: string,
+    name: string,
+    value: (p: StatLine) => number | null,
+    note: string | null,
+    percent = false,
+  ): SeasonStat => {
+    const v = value(line);
+    return {
+      key,
+      label,
+      name,
+      text: v === null ? "–" : percent ? `${Math.round(v)}%` : v.toFixed(1),
+      place:
+        line.qualified && v !== null && v > 0
+          ? placeOf(v, ranked.map((p) => value(p) ?? 0))
+          : null,
+      note,
+    };
+  };
+
+  return {
+    line,
+    ratingPlace: line.qualified
+      ? placeOf(line.power, ranked.map((p) => p.power))
+      : null,
+    minGames: data.minGamesToQualify,
+    awards: computeAwards(ranked).get(playerId) ?? [],
+    stats: [
+      stat("pts", "PTS", "Points per game", (p) => p.ppg, best("pts")),
+      stat("reb", "REB", "Rebounds per game", (p) => p.rpg, best("reb")),
+      stat("ast", "AST", "Assists per game", (p) => p.apg, best("ast")),
+      stat("stl", "STL", "Steals per game", (p) => p.spg, best("stl")),
+      stat("blk", "BLK", "Blocks per game", (p) => p.bpg, best("blk")),
+      stat("tpm", "3PM", "Threes made per game", (p) => (p.gp > 0 ? p.tpm / p.gp : 0), best("tpm")),
+      stat("fg", "FG%", "Field goal percentage", (p) => p.fgPct, line.fga > 0 ? `${line.fgm}–${line.fga}` : null, true),
+      stat("tp", "3P%", "Three-point percentage", (p) => p.tpPct, line.tpa > 0 ? `${line.tpm}–${line.tpa}` : null, true),
+    ],
+  };
+}

@@ -70,119 +70,95 @@ export function GradePanel({
   const displayGrade = agg.crowdGrade ?? adminLevel;
 
   return (
-    <div className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] p-6">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="text-[10.5px] font-bold tracking-[0.14em] uppercase text-[color:var(--text-2)] flex items-center gap-2">
-          <span aria-hidden className="w-[3px] h-[12px] rounded-sm bg-[color:var(--brand)]" />
-          BDL Grade
-        </div>
-        {/* Prominent league-attribution pill — makes the per-league
-            scope unmissable so a viewer never confuses one league's
-            grade for another's. */}
-        <span
-          className="inline-flex items-center gap-1.5 h-7 px-3 rounded-full text-[11px] font-bold tracking-[0.04em] uppercase whitespace-nowrap"
-          style={{
-            background: "var(--brand-soft)",
-            color: "var(--brand-ink, var(--brand))",
-            boxShadow: "inset 0 0 0 1px color-mix(in srgb, var(--brand) 25%, transparent)",
-          }}
+    <section className="flex flex-col gap-4 rounded-[16px] bg-[color:var(--surface)] p-5 max-sm:p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="m-0 text-[14px] font-bold">Player grade</h2>
+        <Link
+          href="/grades?context=player"
+          className="-my-2 inline-flex h-9 items-center text-[13px] font-semibold text-[color:var(--brand-ink)] hover:underline"
         >
-          <span aria-hidden className="w-1.5 h-1.5 rounded-full bg-[color:var(--brand)]" />
-          For {leagueName}
-        </span>
+          About grades
+        </Link>
       </div>
 
-      <div className="flex items-center gap-5 flex-wrap mb-2 max-sm:gap-3">
+      <div className="flex flex-col items-start gap-2.5">
         {displayGrade ? (
           <GradePill grade={displayGrade} size="lg" />
         ) : (
-          <span className="inline-flex items-center px-5 py-2 rounded-full font-extrabold text-[22px] tracking-[-0.01em] bg-[color:var(--surface-2)] text-[color:var(--text-3)]">
-            Not yet rated
+          <span className="text-[20px] font-extrabold leading-none tracking-[-0.02em] text-[color:var(--text-3)]">
+            Not graded yet
           </span>
         )}
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[12px] text-[color:var(--text-2)] font-semibold">
-            {totalVotes > 0
-              ? `${totalVotes} ${totalVotes === 1 ? "vote" : "votes"}`
-              : adminLevel
-                ? "Set by admin · No peer votes yet"
-                : "No votes yet"}
-          </span>
-          <Link
-            href="/grades?context=player"
-            className="text-[11.5px] text-[color:var(--text-3)] hover:text-[color:var(--brand)] underline-offset-4 hover:underline"
-          >
-            What do these mean?
-          </Link>
-        </div>
+        <p className="m-0 text-[13px] leading-relaxed text-[color:var(--text-2)]">
+          {totalVotes > 0
+            ? `From ${totalVotes} anonymous ${totalVotes === 1 ? "vote" : "votes"} in ${leagueName}.`
+            : adminLevel
+              ? `Set by an admin. No votes in ${leagueName} yet.`
+              : `No votes in ${leagueName} yet.`}
+        </p>
       </div>
 
-      {agg.canVote ? (
-        <form action={onSubmit} className="mt-5">
+      {agg.canVote && (
+        <form action={onSubmit} className="flex flex-col gap-3">
           <input type="hidden" name="targetId" value={targetId} />
           <input type="hidden" name="leagueId" value={leagueId} />
-          <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)] mb-2">
-            Your grade <span className="text-[color:var(--text-4)] normal-case font-medium tracking-normal">· counts toward {leagueName}</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {VOTABLE.map((g) => {
-              const active = pick === g;
-              const p = GRADE_PALETTE[g];
-              return (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setPick(g)}
-                  className="h-7 px-2.5 rounded-full text-[10px] font-bold tracking-[0.04em] transition-colors"
-                  style={
-                    active
-                      ? { background: p.text, color: "white" }
-                      : { background: p.bg, color: p.text }
-                  }
-                  aria-pressed={active}
-                >
-                  {g}
-                </button>
-              );
-            })}
-          </div>
           <input type="hidden" name="grade" value={pick} />
-
-          <div className="flex items-center gap-3 mt-4">
+          <div role="group" aria-label="Your grade" className="flex flex-col gap-2">
+            <span aria-hidden className="text-[13px] font-semibold">
+              Your grade
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {VOTABLE.map((g) => {
+                const active = pick === g;
+                const p = GRADE_PALETTE[g];
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setPick(g)}
+                    className="h-9 cursor-pointer rounded-full px-3 text-[13px] font-semibold transition-colors"
+                    style={
+                      active
+                        ? { background: p.text, color: "white" }
+                        : { background: p.bg, color: p.text }
+                    }
+                    aria-pressed={active}
+                  >
+                    {g}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
             <button
               type="submit"
               disabled={pending || pick === "" || pick === agg.myVote}
-              className="h-10 px-4 rounded-[var(--r-lg)] bg-[color:var(--brand)] hover:bg-[color:var(--brand-hover)] text-white font-bold text-[12px] tracking-[0.06em] uppercase disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="h-11 cursor-pointer rounded-[12px] bg-[color:var(--brand)] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[color:var(--brand-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {pending
-                ? "Saving…"
-                : agg.myVote
-                  ? "Update grade"
-                  : "Submit grade"}
+              {pending ? "Saving…" : agg.myVote ? "Update grade" : "Submit grade"}
             </button>
             {agg.myVote && (
               <button
                 type="button"
                 onClick={onClear}
                 disabled={pending}
-                className="h-10 px-3 rounded-[var(--r-lg)] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] hover:bg-[color:var(--surface-2)] text-[12px] font-bold tracking-[0.06em] uppercase text-[color:var(--text-3)] transition-colors disabled:opacity-50"
+                className="h-11 cursor-pointer rounded-[12px] px-3 text-[13px] font-semibold text-[color:var(--text-2)] transition-colors hover:text-[color:var(--text)] disabled:opacity-50"
               >
                 Clear
               </button>
             )}
           </div>
           {error && (
-            <div className="mt-3 text-[12px] text-[color:var(--down)] bg-[color:var(--down-soft)] rounded-[var(--r-md)] px-3 py-2">
+            <p
+              role="alert"
+              className="m-0 rounded-[8px] bg-[color:var(--down-soft)] px-3 py-2 text-[13px] text-[color:var(--down)]"
+            >
               {error}
-            </div>
+            </p>
           )}
         </form>
-      ) : null}
-
-      <p className="text-[12px] text-[color:var(--text-2)] mt-5 font-bold">
-        All player-grade voting is anonymous — individual votes are
-        never shown.
-      </p>
-    </div>
+      )}
+    </section>
   );
 }

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
+import { AwardBadge, computeAwards, type Award } from "@/components/bdl/awards";
 import { PlayerAvatar } from "@/components/bdl/player-avatar";
 import type { StatLine } from "@/lib/queries/player-stats";
 
@@ -99,55 +100,6 @@ const initialsOf = (p: StatLine) =>
 
 /* ----------------------------------------------------------------- awards */
 
-const AWARDS = {
-  crown: { src: "/awards/crown.svg", label: "BDL No. 1" },
-  power: { src: "/awards/power.svg", label: "BDL Power (70+)" },
-  "triple-double": { src: "/awards/triple-double.svg", label: "Averages a triple-double" },
-  scoring: { src: "/awards/scoring.svg", label: "Scoring leader" },
-  rebound: { src: "/awards/rebound.svg", label: "Rebounding leader" },
-  assist: { src: "/awards/assist.svg", label: "Assists leader" },
-  steals: { src: "/awards/steals.svg", label: "Steals leader" },
-  sharpshooter: { src: "/awards/sharpshooter.svg", label: "3PT% leader" },
-} as const;
-type Award = keyof typeof AWARDS;
-
-function AwardBadge({
-  k,
-  size = 20,
-  decorative = false,
-}: {
-  k: Award;
-  size?: number;
-  decorative?: boolean;
-}) {
-  const a = AWARDS[k];
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={a.src}
-      alt={decorative ? "" : a.label}
-      title={a.label}
-      width={size}
-      height={size}
-      className="inline-block shrink-0 select-none"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
-export function AwardKey() {
-  return (
-    <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2.5 p-0">
-      {(Object.keys(AWARDS) as Award[]).map((k) => (
-        <li key={k} className="inline-flex items-center gap-2 text-[13px] text-[color:var(--text-2)]">
-          <AwardBadge k={k} size={24} decorative />
-          {AWARDS[k].label}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /** Categories on the leader cards. `sort` is the column a card sorts by. */
 const CATEGORIES: { award: Award; title: string; sort: string }[] = [
   { award: "crown", title: "BDL rating", sort: "power" },
@@ -166,29 +118,6 @@ const rankBy = (players: StatLine[], col: Col) =>
   players
     .filter((p) => (col.value(p) ?? 0) > 0)
     .sort((a, b) => col.value(b)! - col.value(a)!);
-
-function computeAwards(ranked: StatLine[]): Map<string, Award[]> {
-  const out = new Map<string, Award[]>();
-  const add = (id: string, a: Award) => out.set(id, [...(out.get(id) ?? []), a]);
-  const leadersOf = (sort: string) => {
-    const col = averageCol(sort);
-    const order = rankBy(ranked, col);
-    const top = order[0] ? col.value(order[0])! : 0;
-    return order.filter((p) => Math.abs(col.value(p)! - top) < 1e-9);
-  };
-  const crowned = new Set(leadersOf("power").map((p) => p.id));
-  for (const p of ranked) {
-    if (crowned.has(p.id)) add(p.id, "crown");
-    else if (p.power >= 70) add(p.id, "power");
-  }
-  for (const c of CATEGORIES.slice(1)) {
-    for (const p of leadersOf(c.sort)) add(p.id, c.award);
-  }
-  for (const p of ranked) {
-    if (p.ppg >= 10 && p.rpg >= 10 && p.apg >= 10) add(p.id, "triple-double");
-  }
-  return out;
-}
 
 /* --------------------------------------------------------------- explorer */
 

@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronUp } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarCheck,
+  Flame,
+  MessageSquare,
+  Pencil,
+  Percent,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
 import { readSession } from "@/lib/auth/session";
 import {
   canEditPlayer,
@@ -8,396 +17,204 @@ import {
   getMyMemberLeagueIds,
 } from "@/lib/auth/perms";
 import { canMessage } from "@/lib/auth/messaging";
-import { Lock, MessageSquare, Pencil } from "lucide-react";
+import { AWARDS, AwardBadge, type Award } from "@/components/bdl/awards";
 import { TopBar } from "@/components/bdl/top-bar";
 import { ContextHeader } from "@/components/bdl/context-header/context-header";
-import { PageFrame, SectionHead } from "@/components/bdl/page-frame";
+import { FilterGroup } from "@/components/bdl/filter-group";
+import { GradePill } from "@/components/bdl/grade-pill-color";
+import { PageFrame } from "@/components/bdl/page-frame";
 import { MobileBottomBar } from "@/components/bdl/mobile-bottom-bar";
 import { Pill } from "@/components/bdl/pill";
 import { PlayerAvatar } from "@/components/bdl/player-avatar";
-import { StatBlock } from "@/components/bdl/stat-block";
+import { WhoopConsole } from "@/components/bdl/whoop-console";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
-import { getPlayerProfile } from "@/lib/queries/player-profile";
+import type { Player } from "@/lib/db";
+import { todayLocal } from "@/lib/format";
+import {
+  getPlayerProfile,
+  getPlayerSeasonStats,
+  getProfilePlayer,
+  type GameResult,
+  type Place,
+  type PlayerLeagueStat,
+  type SeasonStats,
+} from "@/lib/queries/player-profile";
 import {
   getPlayerGradeAggregate,
   getPlayerGradesByLeague,
-  type GradeKey,
+  isVotableGrade,
+  type LeagueGradeRow,
 } from "@/lib/queries/player-grades";
-import { EditPlayerButton } from "./edit-button";
+import { GameLog } from "./game-log";
 import { GradePanel } from "./grade-panel";
-import { LeagueGradesCard } from "./league-grades-card";
-import { WhoopConsole } from "@/components/bdl/whoop-console";
-import type { Player as PlayerType } from "@/lib/db";
+import { PrivateField } from "./private-field";
 
 export const dynamic = "force-dynamic";
 
-const fmtWDUpper = (s: string | null) => {
-  if (!s) return "—";
-  const d = new Date(s + "T00:00:00");
-  return `${["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()]} · ${
-    ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()]
-  } ${d.getDate()}`;
-};
-
-export default async function PlayerProfilePage({
+export async function generateMetadata({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await readSession();
+  const player = await getProfilePlayer((await params).id);
+  return { title: player ? `${player.firstName} ${player.lastName} · BDL` : "Player · BDL" };
+}
 
-  const { id } = await params;
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suffix}`;
+};
+const placeText = (p: Place) => `${ordinal(p.place)} of ${p.of}`;
+
+export default async function PlayerProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ league?: string | string[] }>;
+}) {
+  const [{ id }, sp, session] = await Promise.all([params, searchParams, readSession()]);
   const profile = await getPlayerProfile(id);
   if (!profile) notFound();
+  const { player, byLeague, gameLog } = profile;
 
-  const { player } = profile;
+  const [grades, activeLeagueId, memberIds, commishIds] = await Promise.all([
+    getPlayerGradesByLeague(id),
+    getActiveLeagueId(),
+    session ? getMyMemberLeagueIds(session) : [],
+    session ? getMyCommissionerLeagueIds(session) : [],
+  ]);
 
-  // Per-league grade breakdown drives the new Grade card layout. Each
-  // row is a league the target is currently a member of, with that
-  // league's crowd grade + admin override.
-  const leagueGrades = await getPlayerGradesByLeague(id);
+  // The league the page is about: the one asked for, then the viewer's active
+  // league, then one they share with this player (so they land where they can
+  // vote), then the league this player is most active in.
+  const viewerLeagues = new Set([...memberIds, ...commishIds]);
+  const byActivity = [...byLeague].sort((a, b) => b.played - a.played);
+  const league =
+    byLeague.find((l) => l.leagueId === sp.league) ??
+    byLeague.find(
+      (l) =>
+        l.leagueId === activeLeagueId &&
+        (viewerLeagues.size === 0 || viewerLeagues.has(l.leagueId)),
+    ) ??
+    byActivity.find((l) => viewerLeagues.has(l.leagueId)) ??
+    byActivity[0] ??
+    null;
 
-  // Pick the league the BDL Grade card is scoped to. Priority:
-  //   1. active-league cookie if both target AND viewer are in it
-  //   2. any league the viewer and target share (so the voter
-  //      always lands on a league they can actually vote in)
-  //   3. target's first league (read-only display for outside viewers)
-  // Falling straight to (3) when the cookie isn't set was the
-  // original bug — viewers in CPA League looking at someone in
-  // [Hillsboro, CPA] would land on Hillsboro just because it sorted
-  // first, and the panel would silently disappear (canVote = false).
-  const activeLeagueId = await getActiveLeagueId();
-  const targetLeagueIds = leagueGrades.map((r) => r.leagueId);
-  const viewerLeagueIds = session
-    ? Array.from(
-        new Set([
-          ...(await getMyMemberLeagueIds(session)),
-          ...(await getMyCommissionerLeagueIds(session)),
-        ]),
-      )
-    : [];
-  const sharedWithViewer = targetLeagueIds.filter((lid) =>
-    viewerLeagueIds.includes(lid),
-  );
-  const voteLeagueId =
-    activeLeagueId &&
-    targetLeagueIds.includes(activeLeagueId) &&
-    (viewerLeagueIds.length === 0 || viewerLeagueIds.includes(activeLeagueId))
-      ? activeLeagueId
-      : sharedWithViewer[0] ?? targetLeagueIds[0] ?? null;
-  const gradeAgg = voteLeagueId
-    ? await getPlayerGradeAggregate(id, voteLeagueId, session)
-    : null;
-  const voteLeagueName =
-    voteLeagueId
-      ? leagueGrades.find((r) => r.leagueId === voteLeagueId)?.leagueName ?? null
-      : null;
-  const initials = `${player.firstName[0] ?? ""}${player.lastName[0] ?? ""}`.toUpperCase();
   const isMe = session?.playerId === player.id;
-  const canEdit = await canEditPlayer(session, player.id);
-  const canDm = !isMe && (await canMessage(session, player.id));
+  const [season, gradeAgg, canEdit, canDm] = await Promise.all([
+    league ? getPlayerSeasonStats(id, league.leagueId, gameLog) : null,
+    league ? getPlayerGradeAggregate(id, league.leagueId, session) : null,
+    canEditPlayer(session, player.id),
+    !isMe && canMessage(session, player.id),
+  ]);
+
+  // Admin-set baseline: the league's own setting, else the player's overall
+  // level.
+  const adminLevelIn = (leagueId: string) =>
+    grades.find((g) => g.leagueId === leagueId)?.adminLevel ??
+    (isVotableGrade(player.level) ? player.level : null);
 
   return (
     <>
-      <TopBar
-        active="/players"
-      />
+      <TopBar active="/players" />
       <PageFrame>
         <ContextHeader />
         <Link
           href="/players"
-          className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)] -mb-2"
+          className="-my-2 inline-flex h-9 items-center gap-1.5 self-start text-[13px] text-[color:var(--text-2)] hover:text-[color:var(--text)]"
         >
-          <ArrowLeft size={13} /> Players
+          <ArrowLeft size={14} aria-hidden /> Players
         </Link>
 
-        {isMe ? (
-          <SelfProfileBar player={player} canEdit={canEdit} />
-        ) : (
-          <div className="flex items-start gap-4 max-sm:flex-col max-sm:items-start">
-            <PlayerAvatar url={player.avatarUrl} initials={initials} size={64} />
-            <div className="flex-1 min-w-0">
-              <div className="text-[10.5px] font-semibold tracking-[0.16em] uppercase text-[color:var(--text-3)]">
-                Player Profile
-              </div>
-              <h1 className="text-[26px] font-extrabold tracking-[-0.03em] mt-0.5">
-                {player.firstName} {player.lastName}
-              </h1>
-              <div className="flex items-center gap-1.5 flex-wrap mt-2">
-                <Pill
-                  tone={
-                    player.status === "Active"
-                      ? "win"
-                      : player.status === "IR"
-                        ? "loss"
-                        : "neutral"
-                  }
-                  dot={player.status === "Active"}
-                >
-                  {player.status}
-                </Pill>
-                {player.position && (
-                  <Pill tone="neutral">{player.position}</Pill>
-                )}
-                {player.city && (
-                  <span className="text-[12px] text-[color:var(--text-3)]">
-                    {player.city}
-                    {player.state ? `, ${player.state}` : ""}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {canDm && (
+        <Header
+          player={player}
+          awards={season?.awards ?? []}
+          isMe={isMe}
+          canEdit={canEdit}
+          canDm={canDm}
+        />
+
+        {!league && gameLog.length === 0 && (
+          <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-12 text-center text-[14px] text-[color:var(--text-2)]">
+            {player.firstName} isn&apos;t in a league yet. Stats and results
+            appear here after the first game.
+          </div>
+        )}
+
+        {league && (
+          <section aria-labelledby="league" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="league" className="m-0 text-[17px] font-bold tracking-[-0.01em]">
                 <Link
-                  href={`/messages/${player.id}`}
-                  className="inline-flex items-center gap-2 h-10 px-3.5 rounded-[var(--r-lg)] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] text-[12px] font-bold tracking-[0.06em] uppercase hover:bg-[color:var(--surface-2)] transition-colors"
+                  href={`/leagues/${league.leagueId}`}
+                  className="hover:text-[color:var(--brand-ink)]"
                 >
-                  <MessageSquare size={13} /> Message
+                  {league.leagueName}
                 </Link>
+              </h2>
+              {byLeague.length > 1 && (
+                <FilterGroup
+                  label="League"
+                  items={byLeague.map((l) => ({
+                    key: l.leagueId,
+                    label: l.leagueName,
+                    href: `/players/${player.id}?league=${l.leagueId}`,
+                    active: l === league,
+                  }))}
+                />
               )}
-              {canEdit && <EditPlayerButton playerId={player.id} />}
             </div>
-          </div>
-        )}
-
-        {/* Career stats */}
-        <section className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] p-5 max-sm:p-4">
-          <div className="flex items-center gap-2.5 mb-3">
-            <span aria-hidden className="w-[3px] h-[12px] rounded-sm bg-[color:var(--brand)]" />
-            <span className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)]">
-              Career · All Leagues
-            </span>
-          </div>
-          <div className="grid grid-cols-4 gap-3 max-md:grid-cols-2">
-            <div className="rounded-[12px] bg-[color:var(--surface-2)] px-4 py-4">
-              <StatBlock
-                label="Win %"
-                value={profile.totalWinPct !== null ? profile.totalWinPct.toFixed(1) : "—"}
-                unit={profile.totalWinPct !== null ? "%" : undefined}
-                sub={
-                  profile.topLeague?.winRank
-                    ? {
-                        text: `#${profile.topLeague.winRank} · ${profile.topLeague.name}`,
-                      }
-                    : { text: `${profile.totalGames} games played` }
-                }
-              />
-            </div>
-            <div className="rounded-[12px] bg-[color:var(--surface-2)] px-4 py-4">
-              <StatBlock
-                label="Games Played %"
-                value={
-                  profile.careerPlayedPct !== null
-                    ? profile.careerPlayedPct.toFixed(1)
-                    : "—"
-                }
-                unit={profile.careerPlayedPct !== null ? "%" : undefined}
-                sub={
-                  profile.topLeague?.playedRank
-                    ? {
-                        text: `#${profile.topLeague.playedRank} · ${profile.topLeague.name}`,
-                      }
-                    : {
-                        text: `${profile.totalGames} of ${profile.careerLeagueNights} nights`,
-                      }
-                }
-              />
-            </div>
-            <div className="rounded-[12px] bg-[color:var(--surface-2)] px-4 py-4">
-              <StatBlock
-                label="Record"
-                value={
-                  <span>
-                    {profile.totalWins}
-                    <span className="text-[color:var(--text-4)] font-bold mx-[-2px]">–</span>
-                    {profile.totalLosses}
-                  </span>
-                }
-                sub={{ text: `${profile.totalWins + profile.totalLosses} decisions` }}
-              />
-            </div>
-            <div className="rounded-[12px] bg-[color:var(--surface-2)] px-4 py-4">
-              <StatBlock
-                label="Streak"
-                value={
-                  profile.streakType
-                    ? `${profile.streakType}${profile.streakCount}`
-                    : "—"
-                }
-                valueClassName={
-                  profile.streakType === "W"
-                    ? "text-[color:var(--up)]"
-                    : profile.streakType === "L"
-                    ? "text-[color:var(--down)]"
-                    : undefined
-                }
-                sub={
-                  profile.streakType
-                    ? {
-                        text: `${profile.streakCount} straight ${profile.streakType === "W" ? "win" : "loss"}${profile.streakCount === 1 ? "" : profile.streakType === "W" ? "s" : "es"}`,
-                        tone: profile.streakType === "W" ? "up" : "down",
-                        icon: profile.streakType === "W" ? <ChevronUp size={10} /> : undefined,
-                      }
-                    : { text: "No games yet", tone: "muted" }
-                }
-              />
-            </div>
-          </div>
-        </section>
-
-        {/* BDL Grade card + per-league breakdown share a row on
-            desktop to save vertical real estate; collapse to a single
-            column on mobile so neither card has to fight for width. */}
-        {(gradeAgg && voteLeagueId && voteLeagueName) ||
-        leagueGrades.length > 0 ? (
-          <div className="grid grid-cols-2 gap-5 max-md:grid-cols-1 items-start">
-            {gradeAgg && voteLeagueId && voteLeagueName && (
-              <GradePanel
-                targetId={player.id}
-                leagueId={voteLeagueId}
-                leagueName={voteLeagueName}
-                agg={gradeAgg}
-                adminLevel={(() => {
-                  // Admin-set baseline for THIS league: prefer the
-                  // per-league override, fall back to the global level
-                  // (which acts as the seed when no override is set).
-                  const row = leagueGrades.find(
-                    (r) => r.leagueId === voteLeagueId,
-                  );
-                  if (row?.adminLevel) return row.adminLevel;
-                  const lv = player.level;
-                  const allowed: GradeKey[] = [
-                    "Novice",
-                    "Intermediate",
-                    "Advanced",
-                    "Game Changer",
-                    "Pro",
-                  ];
-                  return lv && (allowed as readonly string[]).includes(lv)
-                    ? (lv as GradeKey)
-                    : null;
-                })()}
-              />
-            )}
-            {leagueGrades.length > 0 && (
-              <LeagueGradesCard rows={leagueGrades} />
-            )}
-          </div>
-        ) : null}
-
-        {/* Per-league breakdown */}
-        {profile.byLeague.length > 0 && (
-          <div>
-            <SectionHead title="By League" count={<span>{profile.byLeague.length}</span>} />
-            <div className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] overflow-hidden">
-              <div className="grid grid-cols-[1fr_80px_72px_56px_72px_56px] max-sm:grid-cols-[1fr_70px_60px_56px] gap-3 px-5 py-2.5 text-[10px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)] border-b border-[color:var(--hairline)]">
-                <span>League</span>
-                <span className="text-right">Record</span>
-                <span className="text-right">Win %</span>
-                <span className="text-right max-sm:hidden">Rank</span>
-                <span className="text-right max-sm:hidden">Played %</span>
-                <span className="text-right">Rank</span>
+            {league.played > 0 ? (
+              <Summary league={league} season={season} />
+            ) : (
+              <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-12 text-center text-[14px] text-[color:var(--text-2)]">
+                No finished games in this league yet.
               </div>
-              {profile.byLeague.map((s) => (
-                <Link
-                  key={s.leagueId}
-                  href={`/leagues/${s.leagueId}`}
-                  className="grid grid-cols-[1fr_80px_72px_56px_72px_56px] max-sm:grid-cols-[1fr_70px_60px_56px] items-center gap-3 px-5 py-3 border-t border-[color:var(--hairline)] first:border-t-0 hover:bg-[color:var(--surface-2)] text-[14px]"
-                >
-                  <span className="font-bold truncate">{s.leagueName}</span>
-                  <span className="font-[family-name:var(--mono)] num text-[12px] text-[color:var(--text-3)] text-right">
-                    {s.wins}-{s.losses}
-                  </span>
-                  <span className="font-extrabold num text-right">
-                    {s.pct !== null ? `${s.pct.toFixed(1)}%` : "—"}
-                  </span>
-                  <span className="font-[family-name:var(--mono)] num text-[12px] text-[color:var(--text-3)] text-right max-sm:hidden">
-                    {s.rank !== null ? `#${s.rank}` : "—"}
-                  </span>
-                  <span className="font-extrabold num text-right max-sm:hidden">
-                    {s.playedPct !== null ? `${s.playedPct.toFixed(1)}%` : "—"}
-                  </span>
-                  <span className="font-[family-name:var(--mono)] num text-[12px] text-[color:var(--text-3)] text-right">
-                    {s.playedRank !== null ? `#${s.playedRank}` : "—"}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </div>
+            )}
+            {season && <PerGame season={season} />}
+          </section>
         )}
 
-        {/* Last 10 */}
-        {profile.lastN.length > 0 && (
-          <div>
-            <SectionHead title="Last 10" count={<span>{profile.lastN.length}</span>} />
-            <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(170px,1fr))]">
-              {profile.lastN.map((g) => (
-                <Link
-                  key={g.id}
-                  href={`/games/${g.id}`}
-                  className="flex flex-col gap-2.5 p-4 rounded-[12px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] hover:shadow-[inset_0_0_0_1.5px_var(--text-4)] transition-shadow"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-semibold tracking-[0.12em] uppercase text-[color:var(--text-3)]">
-                      {fmtWDUpper(g.date)}
-                    </span>
-                    <Pill tone={g.isWin ? "win" : "loss"}>{g.isWin ? "Won" : "Lost"}</Pill>
-                  </div>
-                  <div className="font-[family-name:var(--mono)] font-extrabold text-[22px] num inline-flex items-baseline gap-2">
-                    {g.myScore !== null && g.opScore !== null ? (
-                      <>
-                        <span
-                          className={
-                            g.isWin
-                              ? "text-[color:var(--text)]"
-                              : "text-[color:var(--text-3)]"
-                          }
-                        >
-                          {g.myScore}
-                        </span>
-                        <span className="text-[color:var(--text-4)] font-medium">—</span>
-                        <span
-                          className={
-                            !g.isWin
-                              ? "text-[color:var(--text)]"
-                              : "text-[color:var(--text-3)]"
-                          }
-                        >
-                          {g.opScore}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-[color:var(--text-3)]">—</span>
-                    )}
-                  </div>
-                  <div className="text-[11.5px] text-[color:var(--text-3)]">
-                    vs {g.opName}
-                    {g.leagueName ? ` · ${g.leagueName}` : ""}
-                  </div>
-                </Link>
-              ))}
-            </div>
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="flex min-w-0 flex-col gap-6">
+            {gameLog.length > 0 && (
+              <GameLog
+                games={gameLog}
+                showEvent={gameLog.some((g) => g.eventName !== gameLog[0].eventName)}
+                thisYear={todayLocal().slice(0, 4)}
+              />
+            )}
+            {byLeague.length > 1 && (
+              <LeagueTable
+                playerId={player.id}
+                rows={byLeague}
+                grades={grades}
+                adminLevelIn={adminLevelIn}
+              />
+            )}
           </div>
-        )}
-
-        {/* Cell + email are NEVER displayed publicly. The viewing player
-            can confirm their own data; everyone else gets a Message Center
-            entry point so we don't leak phone/email outside the app. */}
-        <div className="grid grid-cols-2 gap-4 max-[1100px]:grid-cols-1">
-          <PlayerInfoCard player={player} />
-          {(isMe || canDm) && (
-            <ContactPrivacyCard
-              player={player}
-              isMe={isMe}
-              canDm={canDm}
-            />
-          )}
+          <div className="flex min-w-0 flex-col gap-3">
+            {league && gradeAgg && (
+              <GradePanel
+                key={league.leagueId}
+                targetId={player.id}
+                leagueId={league.leagueId}
+                leagueName={league.leagueName}
+                agg={gradeAgg}
+                adminLevel={adminLevelIn(league.leagueId)}
+              />
+            )}
+            <Details player={player} />
+            {isMe && <PrivateContact player={player} />}
+          </div>
         </div>
 
-        {/* Whoop console — self-view only, kept as the last module. Shows
-            basketball workout data (strain, HR, calories) from the
-            connected Whoop account. */}
+        {/* Whoop is only ever shown to the player themselves. */}
         {isMe && <WhoopConsole playerId={player.id} />}
       </PageFrame>
       <MobileBottomBar active="profile" />
@@ -405,324 +222,458 @@ export default async function PlayerProfilePage({
   );
 }
 
-const ageFromBirthday = (d: string | null): number | null => {
-  if (!d) return null;
-  const dt = new Date(d + "T00:00:00");
-  if (Number.isNaN(dt.getTime())) return null;
-  const today = new Date();
-  let age = today.getFullYear() - dt.getFullYear();
-  const m = today.getMonth() - dt.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < dt.getDate())) age--;
-  return age;
+/* ----------------------------------------------------------------- header */
+
+const POSITIONS: Record<string, string> = {
+  G: "Guard",
+  PG: "Point guard",
+  SG: "Shooting guard",
+  F: "Forward",
+  SF: "Small forward",
+  PF: "Power forward",
+  C: "Center",
 };
 
-const fmtHeight = (ft: number | null, inch: number | null): string | null => {
-  if (ft === null && inch === null) return null;
-  const f = ft ?? 0;
-  const i = inch ?? 0;
-  // Show "6'4.5\"" — drop trailing .0
-  const inStr = Number.isInteger(i) ? String(i) : String(i);
-  return `${f}'${inStr}"`;
-};
+const hometownOf = (p: Player) =>
+  p.city ? `${p.city}${p.state ? `, ${p.state}` : ""}` : null;
 
-function PlayerInfoCard({ player }: { player: PlayerType }) {
-  const age = ageFromBirthday(player.birthday);
-  const height = fmtHeight(player.heightFt, player.heightIn);
-  const hometown = player.city
-    ? `${player.city}${player.state ? `, ${player.state}` : ""}`
-    : null;
-  const zip = player.zip;
-
-  // Hide the whole card if there's nothing to show.
-  const hasAny =
-    age !== null ||
-    height ||
-    player.weight !== null ||
-    hometown ||
-    zip ||
-    player.college ||
-    player.sport ||
-    player.highestLevel;
-  if (!hasAny) return null;
-
-  return (
-    <div className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] p-6">
-      <div className="text-[10.5px] font-bold tracking-[0.14em] uppercase text-[color:var(--text-2)] flex items-center gap-2 mb-5">
-        <span aria-hidden className="w-[3px] h-[12px] rounded-sm bg-[color:var(--brand)]" />
-        Player Info
-      </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1">
-        {/* Birthday is never displayed publicly. Age is shown since
-            it's a single number, not a date. */}
-        {age !== null && <Field label="Age" value={String(age)} />}
-        {height && <Field label="Height" value={height} />}
-        {player.weight !== null && (
-          <Field label="Weight" value={`${player.weight} lbs`} />
-        )}
-        {hometown && <Field label="Hometown" value={hometown} />}
-        {zip && <Field label="ZIP" value={zip} mono />}
-        {player.college && <Field label="College" value={player.college} />}
-        {player.sport && <Field label="Sport" value={player.sport} />}
-        {player.highestLevel && (
-          <Field label="Highest Level" value={player.highestLevel} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * Locked contact card — cell + email rendered behind a CSS blur so the
- * viewer can see "data is on file" without actually reading it. The
- * "Send private message" CTA opens the in-app Message Center thread,
- * which is the only sanctioned way to reach the player on platform.
- *
- * Self-view shows your own data behind a tap-to-reveal toggle (so you
- * can verify what's stored) and links to Messages instead of a thread.
- */
-function ContactPrivacyCard({
+function Header({
   player,
+  awards,
   isMe,
+  canEdit,
   canDm,
 }: {
-  player: PlayerType;
+  player: Player;
+  awards: Award[];
   isMe: boolean;
+  canEdit: boolean;
   canDm: boolean;
 }) {
-  const hasAny = !!player.cell || !!player.email;
-  if (isMe && !hasAny) {
-    return (
-      <div className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] p-6 flex flex-col gap-3">
-        <div className="text-[10.5px] font-bold tracking-[0.14em] uppercase text-[color:var(--text-2)] flex items-center gap-2">
-          <span
-            aria-hidden
-            className="w-[3px] h-[12px] rounded-sm bg-[color:var(--brand)]"
-          />
-          Get in touch
-        </div>
-        <p className="text-[13px] text-[color:var(--text-3)] leading-relaxed">
-          No cell or email on file. Add them in Edit Profile so we can email
-          you league updates — kept private and encrypted on BDL.
+  const meta = [
+    player.position && (POSITIONS[player.position.trim().toUpperCase()] ?? player.position),
+    hometownOf(player),
+  ].filter(Boolean);
+  const missing = [
+    !player.avatarUrl && "a photo",
+    !player.position && "your position",
+    !player.city && "your hometown",
+    player.heightFt === null && "your height",
+    player.weight === null && "your weight",
+  ].filter((m): m is string => !!m);
+  const button =
+    "inline-flex h-11 items-center justify-center gap-2 rounded-[12px] px-4 text-[13px] font-semibold transition-colors max-sm:flex-1";
+  const quiet = `${button} bg-[color:var(--surface-2)] text-[color:var(--text)] hover:text-[color:var(--brand-ink)]`;
+  const primary = `${button} bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-hover)]`;
+
+  const awardList = awards.length > 0 && (
+    <ul aria-label="Awards" className="m-0 flex list-none flex-wrap gap-x-5 gap-y-2.5 p-0">
+      {awards.map((a) => (
+        <li
+          key={a}
+          className="inline-flex items-center gap-2 text-[13px] font-semibold text-[color:var(--text-2)]"
+        >
+          <AwardBadge k={a} size={26} decorative />
+          {AWARDS[a].label}
+        </li>
+      ))}
+    </ul>
+  );
+  const status = player.status !== "Active" && (
+    <Pill tone={player.status === "IR" ? "loss" : "neutral"}>
+      {player.status === "IR" ? "Injured" : player.status}
+    </Pill>
+  );
+
+  return (
+    <header className="flex flex-col gap-4 rounded-[16px] bg-[color:var(--surface)] p-5 max-sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        {isMe ? (
+          // The bar above already shows your own name and photo.
+          <div className="flex min-w-0 flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <h2 className="m-0 text-[17px] font-bold tracking-[-0.01em]">Your profile</h2>
+              {status}
+            </div>
+            {awardList}
+          </div>
+        ) : (
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+            <PlayerAvatar
+              url={player.avatarUrl}
+              initials={`${player.firstName[0] ?? ""}${player.lastName[0] ?? ""}`.toUpperCase()}
+              size={88}
+            />
+            <div className="flex min-w-0 flex-col gap-2">
+              <h1 className="m-0 text-[clamp(24px,4vw,34px)] font-extrabold leading-[1.05] tracking-[-0.03em] [overflow-wrap:anywhere]">
+                {player.firstName} {player.lastName}
+              </h1>
+              {(meta.length > 0 || status) && (
+                <div className="flex flex-wrap items-center gap-2 text-[14px] text-[color:var(--text-2)]">
+                  {status}
+                  {meta.join(" · ")}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+        {(isMe || canDm || canEdit) && (
+          <div className="flex items-center gap-2 max-sm:w-full">
+            {isMe && (
+              <Link href="/account" className={quiet}>
+                Account
+              </Link>
+            )}
+            {canEdit && (
+              <Link href={`/players/${player.id}/edit`} className={isMe ? primary : quiet}>
+                <Pencil size={15} aria-hidden /> Edit profile
+              </Link>
+            )}
+            {canDm && (
+              <Link href={`/messages/${player.id}`} className={primary}>
+                <MessageSquare size={15} aria-hidden /> Message
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+      {!isMe && awardList}
+      {isMe && canEdit && missing.length > 0 && (
+        <p className="m-0 text-[13px] text-[color:var(--text-2)]">
+          <Link
+            href={`/players/${player.id}/edit`}
+            className="font-semibold text-[color:var(--brand-ink)] hover:underline"
+          >
+            Finish your profile
+          </Link>
+          : add {new Intl.ListFormat("en").format(missing)}.
         </p>
-      </div>
-    );
-  }
-
-  // Use placeholder text when there's no real value so the layout
-  // still renders the locked rows.
-  const cellDisplay = player.cell ?? "—";
-  const emailDisplay = player.email ?? "—";
-
-  return (
-    <div className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] p-6 flex flex-col gap-4">
-      <div className="text-[10.5px] font-bold tracking-[0.14em] uppercase text-[color:var(--text-2)] flex items-center gap-2">
-        <span
-          aria-hidden
-          className="w-[3px] h-[12px] rounded-sm bg-[color:var(--brand)]"
-        />
-        Get in touch
-      </div>
-      <p className="text-[12.5px] text-[color:var(--text-3)] leading-relaxed">
-        Cell and email are kept private and encrypted on BDL. Use the open
-        message center to contact a player or commissioner.
-      </p>
-
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1">
-        {(player.cell || !isMe) && (
-          <LockedField label="Cell" value={cellDisplay} revealable={isMe} />
-        )}
-        {(player.email || !isMe) && (
-          <LockedField label="Email" value={emailDisplay} revealable={isMe} />
-        )}
-      </div>
-
-      {isMe ? (
-        <div>
-          <Link
-            href="/messages"
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-[var(--r-lg)] bg-[color:var(--brand)] hover:bg-[color:var(--brand-hover)] text-white font-bold text-[12px] tracking-[0.06em] uppercase"
-          >
-            <MessageSquare size={13} /> Open Message Center
-          </Link>
-        </div>
-      ) : (
-        canDm && (
-          <div>
-            <Link
-              href={`/messages/${player.id}`}
-              className="inline-flex items-center gap-2 h-10 px-4 rounded-[var(--r-lg)] bg-[color:var(--brand)] hover:bg-[color:var(--brand-hover)] text-white font-bold text-[12px] tracking-[0.06em] uppercase"
-            >
-              <MessageSquare size={13} /> Send a private message
-            </Link>
-          </div>
-        )
       )}
-    </div>
+    </header>
   );
 }
 
-/**
- * Visually locked value — value is rendered with a heavy CSS blur and
- * a small Lock glyph. When `revealable` (self-view), tap/hover lifts
- * the blur so you can read your own data.
- */
-function LockedField({
-  label,
+/* ---------------------------------------------------------------- summary */
+
+function IconDisc({ icon: Icon, color }: { icon: LucideIcon; color: string }) {
+  return (
+    <span
+      aria-hidden
+      className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full text-white"
+      style={{ background: color }}
+    >
+      <Icon size={14} strokeWidth={2.5} />
+    </span>
+  );
+}
+
+function Card({
+  icon,
+  title,
   value,
-  revealable,
+  children,
+  wide = false,
 }: {
-  label: string;
-  value: string;
-  revealable: boolean;
+  icon: React.ReactNode;
+  title: string;
+  value: React.ReactNode;
+  children: React.ReactNode;
+  /** Below the five-across layout, fill the row with the value at the right. */
+  wide?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)] flex items-center gap-1.5">
-        <Lock size={10} strokeWidth={2.4} /> {label}
-      </span>
-      <span
-        className={`font-bold text-[15.5px] text-[color:var(--text)] inline-block select-none ${
-          revealable
-            ? "filter blur-[6px] hover:blur-0 focus:blur-0 transition-[filter] duration-200 cursor-pointer"
-            : "filter blur-[6px]"
-        }`}
-        tabIndex={revealable ? 0 : -1}
-        title={revealable ? "Hover or tap to reveal" : undefined}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  mono,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)]">
-        {label}
-      </span>
-      <span
-        className={`font-bold text-[15.5px] text-[color:var(--text)] ${mono ? "font-[family-name:var(--mono)] num" : ""}`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
-/**
- * Self-view header replacement — your name, avatar, and chips are
- * already in the unified context header, so this surface focuses on
- * what's UNIQUE to the profile page: a profile-completion meter and
- * the Account / Edit Profile actions.
- */
-function SelfProfileBar({
-  player,
-  canEdit,
-}: {
-  player: PlayerType;
-  canEdit: boolean;
-}) {
-  const hometown = player.city
-    ? `${player.city}${player.state ? `, ${player.state}` : ""}`
-    : null;
-  const checks: Array<{ key: string; label: string; ok: boolean }> = [
-    { key: "position", label: "Position", ok: !!player.position },
-    { key: "hometown", label: "Hometown", ok: !!hometown },
-    { key: "height", label: "Height", ok: player.heightFt !== null },
-    { key: "weight", label: "Weight", ok: player.weight !== null },
-    { key: "headshot", label: "Headshot", ok: !!player.avatarUrl },
-  ];
-  const missing = checks.filter((c) => !c.ok);
-  const pct = Math.round(
-    ((checks.length - missing.length) / checks.length) * 100,
-  );
-
-  return (
-    <section className="rounded-[16px] shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] px-5 py-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className="w-[3px] h-[12px] rounded-sm bg-[color:var(--brand)]"
-          />
-          <span className="text-[10.5px] font-bold tracking-[0.14em] uppercase text-[color:var(--text-2)]">
-            Your Profile
-          </span>
-          <Pill
-            tone={
-              player.status === "Active"
-                ? "win"
-                : player.status === "IR"
-                  ? "loss"
-                  : "neutral"
-            }
-            dot={player.status === "Active"}
-          >
-            {player.status}
-          </Pill>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <Link
-            href="/account"
-            className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full shadow-[inset_0_0_0_1px_var(--hairline-2)] bg-[color:var(--surface)] text-[11.5px] font-bold tracking-[0.04em] uppercase text-[color:var(--text-2)] hover:text-[color:var(--text)] hover:bg-[color:var(--surface-2)] transition-colors"
-          >
-            Account
-          </Link>
-          {canEdit && (
-            <Link
-              href={`/players/${player.id}/edit`}
-              className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full bg-[color:var(--brand)] hover:bg-[color:var(--brand-hover)] text-white text-[11.5px] font-bold tracking-[0.04em] uppercase"
-            >
-              <Pencil size={12} /> Edit Profile
-            </Link>
-          )}
-        </div>
+    <article
+      className={`flex min-w-0 flex-col gap-3 rounded-[16px] bg-[color:var(--surface)] p-4 ${
+        wide ? "max-lg:col-span-full max-lg:flex-row max-lg:items-center max-lg:justify-between" : ""
+      }`}
+    >
+      <h3 className="m-0 flex items-center gap-2 text-[13px] font-semibold text-[color:var(--text-2)]">
+        {icon}
+        {title}
+      </h3>
+      <div className={`flex flex-col gap-2 ${wide ? "max-lg:items-end" : ""}`}>
+        <span className="text-[30px] font-extrabold leading-none tracking-[-0.03em] num">
+          {value}
+        </span>
+        <span className="text-[13px] leading-snug text-[color:var(--text-2)] num">{children}</span>
       </div>
+    </article>
+  );
+}
 
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between text-[11px] font-semibold tracking-[0.06em] uppercase">
-          <span className="text-[color:var(--text-3)]">Profile Completion</span>
+/** Recent results, oldest to newest: wins sit high, losses sit low. */
+function Form({ results }: { results: GameResult[] }) {
+  const wins = results.filter((r) => r === "W").length;
+  const losses = results.filter((r) => r === "L").length;
+  const label = `${wins}–${losses} in the last ${results.length}`;
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      {label}
+      <span aria-hidden className="flex h-4 gap-[3px]">
+        {results.map((r, i) => (
           <span
-            className={`font-[family-name:var(--mono)] num ${
-              pct === 100
-                ? "text-[color:var(--up)]"
-                : "text-[color:var(--text-2)]"
+            key={i}
+            className={`h-2 w-[5px] rounded-[2px] ${
+              r === "W"
+                ? "self-start bg-[color:var(--up)]"
+                : r === "L"
+                  ? "self-end bg-[color:var(--down)]"
+                  : "self-center bg-[color:var(--text-4)]"
             }`}
-          >
-            {pct}%
-          </span>
-        </div>
-        <div className="h-1.5 w-full rounded-full bg-[color:var(--surface-2)] overflow-hidden">
-          <div
-            className="h-full rounded-full bg-[color:var(--brand)] transition-[width]"
-            style={{ width: `${pct}%` }}
           />
-        </div>
-        {missing.length > 0 && (
-          <div className="text-[12px] text-[color:var(--text-3)] mt-0.5">
-            <span className="text-[color:var(--text-3)]">Still missing: </span>
-            {missing.map((m, i) => (
-              <span
-                key={m.key}
-                className="font-semibold text-[color:var(--text-2)]"
-              >
-                {m.label}
-                {i < missing.length - 1 ? ", " : ""}
+        ))}
+      </span>
+    </span>
+  );
+}
+
+function Summary({
+  league: l,
+  season,
+}: {
+  league: PlayerLeagueStat;
+  season: SeasonStats | null;
+}) {
+  const needs = (n: number) => `${plural(Math.max(1, n), "more game")} to be ranked`;
+  return (
+    <div
+      className={`grid grid-cols-2 gap-3 md:grid-cols-4 ${season ? "lg:grid-cols-5" : ""}`}
+    >
+      {season && (
+        <Card
+          icon={<AwardBadge k="crown" size={26} decorative />}
+          title="BDL rating"
+          value={season.ratingPlace ? season.line.power.toFixed(1) : "–"}
+          wide
+        >
+          {season.ratingPlace
+            ? placeText(season.ratingPlace)
+            : needs(season.minGames - season.line.gp)}
+        </Card>
+      )}
+      <Card
+        icon={<IconDisc icon={Percent} color="#2E9E50" />}
+        title="Win %"
+        value={l.pct !== null ? `${l.pct.toFixed(1)}%` : "–"}
+      >
+        {l.pctPlace ? placeText(l.pctPlace) : needs(l.minGames - l.played)}
+      </Card>
+      <Card
+        icon={<IconDisc icon={Trophy} color="#C08A12" />}
+        title="Record"
+        value={`${l.wins}–${l.losses}`}
+      >
+        {l.gameWinners > 0 ? plural(l.gameWinners, "game winner") : plural(l.played, "game")}
+      </Card>
+      <Card
+        icon={<IconDisc icon={CalendarCheck} color="#1F78D1" />}
+        title="Games played"
+        value={l.played}
+      >
+        {Math.round(l.playedPct ?? 0)}% of {l.leagueGames}
+        {l.playedPlace &&
+          l.playedPlace.place <= 10 &&
+          `, ${l.playedPlace.place === 1 ? "the" : ordinal(l.playedPlace.place)} most`}
+      </Card>
+      <Card
+        icon={<IconDisc icon={Flame} color="#D2452F" />}
+        title="Streak"
+        value={
+          l.streak ? (
+            <span className={l.streak.result === "W" ? "text-[color:var(--up)]" : "text-[color:var(--down)]"}>
+              {l.streak.result}
+              {l.streak.count}
+            </span>
+          ) : (
+            "–"
+          )
+        }
+      >
+        <Form results={l.form} />
+      </Card>
+    </div>
+  );
+}
+
+function PerGame({ season }: { season: SeasonStats }) {
+  return (
+    <div className="flex flex-col gap-4 rounded-[16px] bg-[color:var(--surface)] p-5 max-sm:p-4">
+      <h3 className="m-0 flex flex-wrap items-baseline gap-x-2 text-[14px] font-bold">
+        Per game
+        <span className="text-[13px] font-medium text-[color:var(--text-2)] num">
+          {plural(season.line.gp, "box score")}
+          {season.ratingPlace && ` · places are among ${season.ratingPlace.of} ranked players`}
+        </span>
+      </h3>
+      <dl className="m-0 grid grid-cols-4 gap-x-3 gap-y-5 lg:grid-cols-8">
+        {season.stats.map((s) => (
+          <div key={s.key} className="flex min-w-0 flex-col gap-1.5">
+            <dt className="text-[12px] font-semibold text-[color:var(--text-3)]">
+              <abbr title={s.name} className="no-underline">
+                {s.label}
+              </abbr>
+            </dt>
+            <dd className="m-0 flex flex-col gap-1.5 num">
+              <span className="text-[22px] font-extrabold leading-none tracking-[-0.03em] sm:text-[26px]">
+                {s.text}
               </span>
-            ))}
+              {s.place && (
+                <span
+                  className={`text-[12.5px] font-semibold leading-tight ${
+                    s.place.place <= 3
+                      ? "text-[color:var(--brand-ink)]"
+                      : "text-[color:var(--text-2)]"
+                  }`}
+                >
+                  {ordinal(s.place.place)}
+                </span>
+              )}
+              {s.note && (
+                <span className="whitespace-nowrap text-[12px] leading-tight text-[color:var(--text-3)]">
+                  {s.note}
+                </span>
+              )}
+            </dd>
           </div>
-        )}
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- leagues */
+
+function LeagueTable({
+  playerId,
+  rows,
+  grades,
+  adminLevelIn,
+}: {
+  playerId: string;
+  rows: PlayerLeagueStat[];
+  grades: LeagueGradeRow[];
+  adminLevelIn: (leagueId: string) => LeagueGradeRow["adminLevel"];
+}) {
+  const cell = "px-2.5 text-right text-[14px] num last:pr-4";
+  return (
+    <section aria-labelledby="all-leagues" className="flex min-w-0 flex-col gap-3">
+      <h2 id="all-leagues" className="m-0 text-[17px] font-bold tracking-[-0.01em]">
+        All leagues
+      </h2>
+      <div className="overflow-x-auto rounded-[16px] bg-[color:var(--surface)]">
+        <table className="w-full border-separate border-spacing-0">
+          <thead>
+            <tr className="text-[12px] text-[color:var(--text-3)]">
+              <th scope="col" className="h-11 pl-4 pr-2.5 text-left font-semibold">League</th>
+              <th scope="col" className="px-2.5 text-right font-semibold">Record</th>
+              <th scope="col" className="px-2.5 text-right font-semibold">Win %</th>
+              <th scope="col" className="px-2.5 text-right font-semibold max-sm:hidden">Played</th>
+              <th scope="col" className="px-2.5 pr-4 text-right font-semibold max-sm:hidden">Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((l) => {
+              const grade =
+                grades.find((g) => g.leagueId === l.leagueId)?.crowdGrade ??
+                adminLevelIn(l.leagueId);
+              return (
+                <tr key={l.leagueId} className="[&>td]:h-[52px] [&>td]:shadow-[inset_0_1px_0_0_var(--hairline)]">
+                  <td className="pl-4 pr-2.5">
+                    <Link
+                      href={`/players/${playerId}?league=${l.leagueId}`}
+                      className="text-[14px] font-bold hover:text-[color:var(--brand-ink)]"
+                    >
+                      {l.leagueName}
+                    </Link>
+                  </td>
+                  <td className={`whitespace-nowrap font-medium text-[color:var(--text-2)] ${cell}`}>
+                    {l.wins}–{l.losses}
+                  </td>
+                  <td className={`font-extrabold ${cell}`}>
+                    {l.pct !== null ? `${l.pct.toFixed(1)}%` : "–"}
+                  </td>
+                  <td className={`font-medium text-[color:var(--text-2)] max-sm:hidden ${cell}`}>
+                    {l.playedPct !== null ? `${Math.round(l.playedPct)}%` : "–"}
+                  </td>
+                  <td className={`max-sm:hidden ${cell}`}>
+                    {grade ? <GradePill grade={grade} /> : "–"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </section>
   );
 }
 
+/* ---------------------------------------------------------------- details */
+
+const ageOf = (birthday: string | null): number | null => {
+  if (!birthday || !/^\d{4}-\d{2}-\d{2}/.test(birthday)) return null;
+  const today = todayLocal();
+  const years = Number(today.slice(0, 4)) - Number(birthday.slice(0, 4));
+  return today.slice(5) < birthday.slice(5, 10) ? years - 1 : years;
+};
+
+const cardTitle = "m-0 text-[14px] font-bold";
+const card = "flex flex-col gap-3 rounded-[16px] bg-[color:var(--surface)] p-5 max-sm:p-4";
+
+/** Birthday, ZIP, cell and email are never shown here; age is just a number. */
+function Details({ player }: { player: Player }) {
+  const age = ageOf(player.birthday);
+  const rows: [string, string | null][] = [
+    [
+      "Height",
+      player.heightFt !== null || player.heightIn !== null
+        ? `${player.heightFt ?? 0}'${player.heightIn ?? 0}"`
+        : null,
+    ],
+    ["Weight", player.weight !== null ? `${player.weight} lbs` : null],
+    ["Age", age !== null ? String(age) : null],
+    ["College", player.college],
+    ["Highest level", player.highestLevel],
+    ["Sport", player.sport],
+  ];
+  const known = rows.filter((r): r is [string, string] => !!r[1]);
+  if (known.length === 0) return null;
+  return (
+    <section className={card}>
+      <h2 className={cardTitle}>Details</h2>
+      <dl className="m-0 flex flex-col gap-2.5">
+        {known.map(([label, value]) => (
+          <div key={label} className="flex items-baseline justify-between gap-4 text-[13px]">
+            <dt className="shrink-0 text-[color:var(--text-2)]">{label}</dt>
+            <dd className="m-0 min-w-0 text-right font-semibold [overflow-wrap:anywhere] num">
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+/** Self-view only. Other players reach you through Messages. */
+function PrivateContact({ player }: { player: Player }) {
+  return (
+    <section className={card}>
+      <h2 className={cardTitle}>Your contact info</h2>
+      {player.cell && <PrivateField label="Cell" value={player.cell} />}
+      {player.email && <PrivateField label="Email" value={player.email} />}
+      <p className="m-0 text-[13px] leading-relaxed text-[color:var(--text-2)]">
+        {player.cell || player.email
+          ? "Only you see this here. Other players reach you through "
+          : "No cell or email on file. Add them in Edit profile to get league updates. Other players reach you through "}
+        <Link
+          href="/messages"
+          className="font-semibold text-[color:var(--brand-ink)] hover:underline"
+        >
+          Messages
+        </Link>
+        .
+      </p>
+    </section>
+  );
+}

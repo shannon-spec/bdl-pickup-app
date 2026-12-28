@@ -14,7 +14,8 @@ import {
 import { db, leagues } from "@/lib/db";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
 import { getLeaguePlayerStats } from "@/lib/queries/player-stats";
-import { StatsExplorer, AwardKey } from "./stats-explorer";
+import { AwardKey } from "@/components/bdl/awards";
+import { StatsExplorer } from "./stats-explorer";
 
 const EXAMPLE_LEAGUE_NAME = "CPA League";
 
