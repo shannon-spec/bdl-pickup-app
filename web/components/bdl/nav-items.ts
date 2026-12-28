@@ -6,7 +6,7 @@ export type NavItem = {
   views: View[];
   /** Hide from guests (no session). Profile-oriented surfaces. */
   signedInOnly?: boolean;
-  /** Small badge after the label, e.g. "beta". */
+  /** Small badge after the label, e.g. "new". */
   badge?: string;
 };
 
@@ -18,9 +18,9 @@ export type NavLink = { label: string; href: string; badge?: string };
 export const PRIMARY_NAV: NavItem[] = [
   { label: "Home", href: "/home", views: ["player", "commissioner", "admin"], signedInOnly: true },
   { label: "Games", href: "/games", views: ["player", "commissioner", "admin"] },
-  { label: "Stats", href: "/stats", views: ["player", "commissioner", "admin"], badge: "beta" },
-  { label: "Discover", href: "/discover", views: ["player", "commissioner", "admin"] },
+  { label: "Stats", href: "/stats", views: ["player", "commissioner", "admin"] },
   { label: "Leaderboard", href: "/leaderboard", views: ["player", "commissioner", "admin"] },
+  { label: "Discover", href: "/discover", views: ["player", "commissioner", "admin"] },
   { label: "Manage", href: "/manage", views: ["player", "commissioner", "admin"], signedInOnly: true },
 ];
 

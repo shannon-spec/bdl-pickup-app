@@ -19,7 +19,7 @@ export default function AboutPage() {
       <TopBar active="/about" />
       <PageFrame>
         <ContextHeader />
-        <SectionHead title="About" count={<Pill tone="brand">Beta · v{VERSION}</Pill>} />
+        <SectionHead title="About" count={<Pill tone="brand">v{VERSION}</Pill>} />
 
         <section className="rounded-[16px] border border-[color:var(--hairline-2)] bg-[color:var(--surface)] px-7 py-8 max-sm:px-5 flex flex-col gap-6">
           <p className="text-[17px] leading-[1.65] text-[color:var(--text-2)]">
@@ -55,7 +55,7 @@ export default function AboutPage() {
             <span className="font-semibold text-[color:var(--text-2)]">
               Shannon Terry
             </span>{" "}
-            · Currently in beta (v{VERSION}).
+            · Version {VERSION}.
           </p>
 
           <p className="text-[20px] font-extrabold tracking-[-0.015em] text-[color:var(--text)]">
