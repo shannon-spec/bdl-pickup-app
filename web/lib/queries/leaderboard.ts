@@ -13,16 +13,20 @@ export type LbPlayer = {
   pct: number;
 };
 
+/** Leaderboard row: adds the headshot and whether the win % is ranked yet. */
+export type LbRow = LbPlayer & {
+  avatarUrl: string | null;
+  /** Played enough games (see minGames) for a win % ranking. */
+  qualified: boolean;
+};
+
 export type LeaderboardData = {
+  /** League filter actually applied; null means every league in scope. */
+  leagueId: string | null;
   totalCompleted: number;
   minGames: number;
-  topWins: LbPlayer[];
-  topWinPct: LbPlayer[];
-  topGamesPlayed: LbPlayer[];
-  topGW: LbPlayer[];
-  topHeroes: LbPlayer[];
-  lowWinPct: LbPlayer[];
-  topLosses: LbPlayer[];
+  /** Everyone with a completed game, unsorted. The page ranks them. */
+  players: LbRow[];
   leagueOptions: { id: string; name: string }[];
   yearOptions: string[];
 };
@@ -365,7 +369,7 @@ export async function getLeaderboard(opts: {
     (g) => (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null,
   );
   const totalCompleted = completed.length;
-  // Win% and low-win% leaders require a real sample: a player must have
+  // A win % ranking requires a real sample: a player must have
   // appeared in at least 40% of the (year-filtered) completed games.
   const minGames = Math.max(1, Math.ceil(totalCompleted * 0.4));
 
@@ -393,6 +397,7 @@ export async function getLeaderboard(opts: {
       id: players.id,
       firstName: players.firstName,
       lastName: players.lastName,
+      avatarUrl: players.avatarUrl,
     })
     .from(players)
     .orderBy(asc(players.lastName));
@@ -467,7 +472,7 @@ export async function getLeaderboard(opts: {
     stats.set(g.gameWinner, cur);
   }
 
-  const allPlayers: LbPlayer[] = [];
+  const allPlayers: LbRow[] = [];
   for (const [id, s] of stats) {
     const p = playerMap.get(id);
     if (!p) continue;
@@ -476,6 +481,8 @@ export async function getLeaderboard(opts: {
       id,
       firstName: p.firstName,
       lastName: p.lastName,
+      avatarUrl: p.avatarUrl,
+      qualified: s.gamesPlayed >= minGames && total > 0,
       wins: s.wins,
       losses: s.losses,
       gamesPlayed: s.gamesPlayed,
@@ -485,38 +492,6 @@ export async function getLeaderboard(opts: {
     });
   }
 
-  const eligibleForRate = allPlayers.filter((p) => p.gamesPlayed >= minGames);
-
-  const topWins = [...allPlayers]
-    .sort((a, b) => b.wins - a.wins || a.gamesPlayed - b.gamesPlayed)
-    .slice(0, 10);
-  // Most games played — straight gamesPlayed sort. Tie-break on wins
-  // so a high-attendance player who's also winning ranks above one
-  // with the same GP but a worse record.
-  const topGamesPlayed = [...allPlayers]
-    .sort((a, b) => b.gamesPlayed - a.gamesPlayed || b.wins - a.wins)
-    .slice(0, 10);
-  const topLosses = [...allPlayers]
-    .sort((a, b) => b.losses - a.losses || b.gamesPlayed - a.gamesPlayed)
-    .slice(0, 10);
-  const topWinPct = [...eligibleForRate]
-    .sort((a, b) => b.pct - a.pct || b.wins - a.wins)
-    .slice(0, 10);
-  const lowWinPct = [...eligibleForRate]
-    .sort((a, b) => a.pct - b.pct || b.losses - a.losses)
-    .slice(0, 10);
-  const topGW = [...allPlayers]
-    .filter((p) => p.gameWinnerCount > 0)
-    .sort(
-      (a, b) =>
-        b.gameWinnerCount - a.gameWinnerCount || a.gamesPlayed - b.gamesPlayed,
-    )
-    .slice(0, 10);
-  const topHeroes = [...allPlayers]
-    .filter((p) => p.heroCount > 0)
-    .sort((a, b) => b.heroCount - a.heroCount || a.gamesPlayed - b.gamesPlayed)
-    .slice(0, 10);
-
   // Year options derived from existing dates
   const dateYears = new Set<string>();
   for (const g of allGames) {
@@ -525,15 +500,10 @@ export async function getLeaderboard(opts: {
   const yearOptions = Array.from(dateYears).sort().reverse();
 
   return {
+    leagueId: effectiveLeagueId,
     totalCompleted,
     minGames,
-    topWins,
-    topWinPct,
-    topGamesPlayed,
-    topGW,
-    topHeroes,
-    lowWinPct,
-    topLosses,
+    players: allPlayers,
     leagueOptions,
     yearOptions,
   };
