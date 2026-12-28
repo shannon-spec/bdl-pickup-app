@@ -18,3 +18,16 @@ export function formatLabel(format: string): string {
       return format.toUpperCase();
   }
 }
+
+/**
+ * Today's date (YYYY-MM-DD) where the games are played. The server runs on
+ * UTC, which rolls over to tomorrow during an evening game.
+ */
+export function todayLocal(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
