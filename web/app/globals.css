@@ -11,8 +11,9 @@
    primitives inherit the same palette automatically.
    ==================================================================== */
 :root {
-  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --font: var(--font-inter), var(--font-inter-ext), var(--font-inter-vi), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-outfit), var(--font-outfit-ext), sans-serif;
+  --mono: var(--font-jbmono), var(--font-jbmono-ext), var(--font-jbmono-vi), ui-monospace, Menlo, monospace;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
