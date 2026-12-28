@@ -122,8 +122,7 @@ function valuesFor(v: PlayerInput) {
     status: v.status,
     // Birthday is not editable from the player edit form anymore — we
     // intentionally don't touch the column here, preserving any
-    // existing date so the league activity feed can fire happy-birthday
-    // events. Admins can still set it via direct DB / future admin UI.
+    // existing date (the player page derives age from it). Admins can still set it via direct DB / future admin UI.
     heightFt: intOrNull(v.heightFt),
     heightIn: floatOrNull(v.heightIn),
     weight: intOrNull(v.weight),

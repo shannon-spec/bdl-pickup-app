@@ -28,7 +28,6 @@ export const PRIMARY_NAV: NavItem[] = [
 // "More" group of the mobile drawer.
 export const MORE_NAV: NavItem[] = [
   { label: "Players", href: "/players", views: ["player", "commissioner", "admin"] },
-  { label: "Activity", href: "/activity", views: ["player", "commissioner", "admin"] },
   { label: "Leagues", href: "/leagues", views: ["commissioner", "admin"] },
   { label: "Commissioners", href: "/admin/commissioners", views: ["admin"] },
 ];

@@ -452,9 +452,8 @@ function PlayerInfoCard({ player }: { player: PlayerType }) {
         Player Info
       </div>
       <div className="grid grid-cols-2 gap-x-6 gap-y-5 max-sm:grid-cols-1">
-        {/* Birthday is never displayed publicly — used only to fire a
-            league-only happy-birthday entry in the activity feed. Age
-            stays since it's a single number, not a date. */}
+        {/* Birthday is never displayed publicly. Age is shown since
+            it's a single number, not a date. */}
         {age !== null && <Field label="Age" value={String(age)} />}
         {height && <Field label="Height" value={height} />}
         {player.weight !== null && (

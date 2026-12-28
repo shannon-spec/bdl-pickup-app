@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  Activity,
   BarChart3,
   CalendarDays,
   Compass,
@@ -34,7 +33,6 @@ const ICONS: Record<string, React.ReactNode> = {
   "/games": <CalendarDays size={17} />,
   "/players": <Users2 size={17} />,
   "/stats": <BarChart3 size={17} />,
-  "/activity": <Activity size={17} />,
   "/leagues": <Shield size={17} />,
   "/admin/commissioners": <Shield size={17} />,
 };

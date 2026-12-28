@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Megaphone, Users, Trophy, Globe, Settings, BarChart3, Activity, KeyRound, ShieldCheck } from "lucide-react";
+import { ChevronRight, Megaphone, Users, Trophy, Globe, Settings, BarChart3, KeyRound, ShieldCheck } from "lucide-react";
 import { count } from "drizzle-orm";
 import { readSession } from "@/lib/auth/session";
 import { isAdminLike } from "@/lib/auth/perms";
@@ -86,12 +86,6 @@ export default async function AdminPage() {
       icon: <BarChart3 size={20} />,
       label: "Leaderboard",
       desc: "Win %, records, and Game Winner awards.",
-    },
-    {
-      href: "/activity",
-      icon: <Activity size={20} />,
-      label: "Activity",
-      desc: "Reverse-chronological feed of every game event.",
     },
   ];
 
