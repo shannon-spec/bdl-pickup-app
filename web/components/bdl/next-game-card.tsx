@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight, Check, Pencil } from "lucide-react";
+import { ChevronRight, Pencil } from "lucide-react";
 import { Pill } from "@/components/bdl/pill";
 import { TeamBadge } from "@/components/bdl/team-badge";
 
@@ -132,8 +132,8 @@ export function NextGameCard({
                   You&apos;re in
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-[color:var(--brand)] text-white text-[10.5px] font-bold uppercase tracking-[0.08em] shadow-[var(--cta-shadow)]">
-                  <Check size={11} strokeWidth={3} /> I&apos;m In
+                <span className="text-[13px] font-medium text-[color:var(--text-3)]">
+                  You&apos;re not on the roster
                 </span>
               ))}
           </div>

@@ -2,9 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import {
-  ArrowUpRight,
   ChevronRight,
-  ChevronUp,
   Pencil,
   Plus,
   Users,
@@ -20,8 +18,6 @@ import { CommissionerStrip } from "@/components/bdl/commissioner-strip";
 import { MembersStrip } from "@/components/bdl/members-strip";
 import { NextGameCard } from "@/components/bdl/next-game-card";
 import { PageFrame, SectionHead } from "@/components/bdl/page-frame";
-import { StatBlock } from "@/components/bdl/stat-block";
-import { Pill } from "@/components/bdl/pill";
 import { HeroTag, isHeroGame } from "@/components/bdl/hero-tag";
 import { LeagueAvatar } from "@/components/bdl/league-avatar";
 import { MobileBottomBar } from "@/components/bdl/mobile-bottom-bar";
@@ -33,9 +29,8 @@ import {
   getLastFive,
   getNextGame,
   getLeaderboard,
-  getRecentActivity,
+  getRecentResults,
   getDiscoverLeagues,
-  getLeaguePlayerCount,
   getFirstRosterPlayer,
 } from "@/lib/queries/player-dashboard";
 import { getPlayerWinPctsForLeague } from "@/lib/queries/games";
@@ -47,11 +42,10 @@ export const dynamic = "force-dynamic";
 const fmtWD = (dateStr: string | null) => {
   if (!dateStr) return "";
   const d = new Date(dateStr + "T00:00:00");
-  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} · ${
+  return `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]}, ${
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getMonth()]
   } ${d.getDate()}`;
 };
-const fmtWDUpper = (s: string | null) => fmtWD(s).toUpperCase();
 
 type HomeKind = "play" | "coach" | "organize" | "watch";
 
@@ -91,9 +85,8 @@ export default async function HomePage() {
     lastFive,
     nextGame,
     leaderboard,
-    activity,
+    results,
     discover,
-    leaguePlayerCount,
     caps,
     canManageThisLeague,
   ] = await Promise.all([
@@ -101,12 +94,13 @@ export default async function HomePage() {
     getLastFive(me.id, currentLeague.id),
     getNextGame(me.id, currentLeague.id),
     getLeaderboard(currentLeague.id, me.id, 5),
-    getRecentActivity(currentLeague.id, 3),
+    getRecentResults(currentLeague.id, 5),
     getDiscoverLeagues(me.id, 5),
-    getLeaguePlayerCount(currentLeague.id),
     getViewCaps(session),
     session ? canManageLeague(session, currentLeague.id) : Promise.resolve(false),
   ]);
+  const last5Wins = lastFive.filter((g) => g.isWin).length;
+  const last5Losses = lastFive.filter((g) => !g.isWin && !g.isTie).length;
   const canEditNextGame = caps.canManage && canManageThisLeague;
 
   const nextWinPcts = nextGame
@@ -162,143 +156,99 @@ export default async function HomePage() {
           />
         )}
 
-        {/* Hero */}
-        <section className="rounded-[16px] bg-[color:var(--surface-2)] p-4 max-sm:p-3">
-          <div className="flex items-center justify-between gap-3 mb-3 px-1 max-sm:flex-col max-sm:items-start max-sm:gap-1.5">
-            <div className="text-[10.5px] font-semibold tracking-[0.12em] uppercase text-[color:var(--text-3)]">
-              Your Season ·{" "}
-              <span className="text-[color:var(--text-2)]">{currentLeague.name}</span>
+        <section aria-label="Your season" className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              <h1 className="m-0 text-[clamp(26px,4vw,34px)] font-extrabold leading-none tracking-[-0.03em]">
+                Your season
+              </h1>
+              <p className="m-0 text-[13px] text-[color:var(--text-2)] num">
+                {currentLeague.name} · {stats.leagueCompletedCount} game
+                {stats.leagueCompletedCount === 1 ? "" : "s"} played
+              </p>
             </div>
-            <div className="inline-flex items-center gap-3 max-sm:w-full max-sm:justify-between">
-              {stats.totalWeeks > 0 && (
-                <div className="text-[12px] font-[family-name:var(--mono)] num text-[color:var(--text-3)]">
-                  Week {stats.weekOf} of {stats.totalWeeks}
-                </div>
-              )}
-              {canEditNextGame && (
-                <Link
-                  href={`/leagues/${currentLeague.id}/edit`}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[color:var(--surface)] text-[10.5px] font-bold tracking-[0.05em] uppercase text-[color:var(--text-2)] hover:text-[color:var(--brand-ink)] hover:bg-[color:var(--brand-soft)] transition-colors"
-                >
-                  <Pencil size={11} strokeWidth={2.25} /> Edit league
-                </Link>
-              )}
-            </div>
+            {canEditNextGame && (
+              <Link
+                href={`/leagues/${currentLeague.id}/edit`}
+                className="inline-flex h-10 items-center gap-2 rounded-[12px] bg-[color:var(--surface)] px-3.5 text-[13px] font-semibold text-[color:var(--text-2)] transition-colors hover:text-[color:var(--text)]"
+              >
+                <Pencil size={14} aria-hidden /> Edit league
+              </Link>
+            )}
           </div>
 
-          <div className="grid grid-cols-4 gap-3 max-md:grid-cols-2">
-            <StatCard>
-              <StatBlock
-                label="Win %"
-                value={stats.winPct !== null ? stats.winPct.toFixed(1) : "—"}
-                unit={stats.winPct !== null ? "%" : undefined}
-                sub={
-                  stats.last5Delta !== null
-                    ? {
-                        text: `${stats.last5Delta >= 0 ? "+" : ""}${stats.last5Delta} last 5G`,
-                        tone: stats.last5Delta >= 0 ? "up" : "down",
-                        icon: <ChevronUp size={10} style={{ transform: stats.last5Delta < 0 ? "rotate(180deg)" : undefined }} />,
-                      }
-                    : { text: "Not enough games yet", tone: "muted" }
-                }
-              />
-            </StatCard>
-            <StatCard>
-              <StatBlock
-                label="Record"
-                value={
-                  <span>
-                    {stats.wins}
-                    <span className="text-[color:var(--text-4)] font-bold mx-[-2px]">–</span>
-                    {stats.losses}
-                  </span>
-                }
-                sub={{ text: `${stats.played} game${stats.played === 1 ? "" : "s"} played` }}
-              />
-            </StatCard>
-            <StatCard>
-              <StatBlock
-                label="Games Played"
-                value={stats.gamesPlayedPct !== null ? String(stats.gamesPlayedPct) : "—"}
-                unit={stats.gamesPlayedPct !== null ? "%" : undefined}
-                sub={{
-                  text: `${stats.myCompletedCount} of ${stats.leagueCompletedCount} league nights`,
-                }}
-              />
-            </StatCard>
-            <StatCard>
-              <StatBlock
-                label="Streak"
-                value={stats.streakType ? `${stats.streakType}${stats.streakCount}` : "—"}
-                valueClassName={
-                  stats.streakType === "W"
-                    ? "text-[color:var(--up)]"
-                    : stats.streakType === "L"
-                    ? "text-[color:var(--down)]"
-                    : undefined
-                }
-                sub={
-                  stats.streakType
-                    ? {
-                        text: `${stats.streakCount} straight ${stats.streakType === "W" ? "win" : "loss"}${stats.streakCount === 1 ? "" : stats.streakType === "W" ? "s" : "es"}`,
-                        tone: stats.streakType === "W" ? "up" : "down",
-                      }
-                    : { text: "No games yet", tone: "muted" }
-                }
-              />
-            </StatCard>
-          </div>
+          <dl className="m-0 grid grid-cols-4 gap-3 max-md:grid-cols-2">
+            <SeasonStat
+              label="Win rate"
+              value={stats.winPct !== null ? `${stats.winPct.toFixed(1)}%` : "—"}
+              sub={
+                lastFive.length > 0
+                  ? `${last5Wins}–${last5Losses} in your last ${lastFive.length}`
+                  : "No games yet"
+              }
+            />
+            <SeasonStat
+              label="Record"
+              value={`${stats.wins}–${stats.losses}`}
+              sub={`${stats.played} game${stats.played === 1 ? "" : "s"}`}
+            />
+            <SeasonStat
+              label="Attendance"
+              value={stats.gamesPlayedPct !== null ? `${stats.gamesPlayedPct}%` : "—"}
+              sub={`${stats.myCompletedCount} of ${stats.leagueCompletedCount} games`}
+            />
+            <SeasonStat
+              label="Streak"
+              value={stats.streakType ? `${stats.streakType}${stats.streakCount}` : "—"}
+              tone={stats.streakType}
+              sub={
+                stats.streakType
+                  ? `${stats.streakCount} straight ${
+                      stats.streakType === "W"
+                        ? stats.streakCount === 1 ? "win" : "wins"
+                        : stats.streakCount === 1 ? "loss" : "losses"
+                    }`
+                  : "No games yet"
+              }
+            />
+          </dl>
         </section>
 
         {lastFive.length > 0 && (
-          <section className="rounded-[16px] bg-[color:var(--surface-2)] p-4">
-            <SectionHead
-              title="Your Last 5"
-              right={
-                <Link
-                  href="/games"
-                  className="inline-flex items-center gap-1 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)]"
-                >
-                  All games <ChevronRight size={13} />
-                </Link>
-              }
-            />
-            <div
-              className="mt-3 grid gap-3 overflow-x-auto"
-              style={{ gridAutoFlow: "column", gridAutoColumns: "minmax(170px, 1fr)" }}
-            >
+          <section aria-label="Your last games" className="flex flex-col gap-3">
+            <CardHead title={`Your last ${lastFive.length === 1 ? "game" : lastFive.length}`} href="/games" link="All games" />
+            <div className="-mx-[clamp(14px,3vw,28px)] flex snap-x scroll-px-[clamp(14px,3vw,28px)] gap-3 overflow-x-auto px-[clamp(14px,3vw,28px)] [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0">
               {lastFive.map((g) => (
                 <Link
                   key={g.id}
                   href={`/games/${g.id}`}
-                  aria-label={`Open game on ${fmtWDUpper(g.date)} vs ${g.opName}`}
-                  className="group relative flex flex-col gap-2.5 p-4 rounded-[12px] bg-[color:var(--surface)] hover:shadow-[0_2px_10px_rgba(0,0,0,0.06)] transition-shadow min-w-[170px]"
+                  className="flex w-[190px] shrink-0 snap-start flex-col gap-2.5 rounded-[16px] bg-[color:var(--surface)] p-4 transition-colors hover:bg-[color:var(--surface-2)] lg:w-auto"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-semibold tracking-[0.12em] uppercase text-[color:var(--text-3)]">
-                      {fmtWDUpper(g.date)}
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] text-[color:var(--text-2)] num">{fmtWD(g.date)}</span>
+                    <span
+                      className={`text-[13px] font-bold ${
+                        g.isTie
+                          ? "text-[color:var(--text-3)]"
+                          : g.isWin
+                            ? "text-[color:var(--up)]"
+                            : "text-[color:var(--down)]"
+                      }`}
+                    >
+                      {g.isTie ? "Tied" : g.isWin ? "Won" : "Lost"}
                     </span>
-                    <Pill tone={g.isWin ? "win" : "loss"}>{g.isWin ? "Won" : "Lost"}</Pill>
-                  </div>
-                  <div className="font-[family-name:var(--mono)] font-extrabold text-[22px] num inline-flex items-baseline gap-2">
+                  </span>
+                  <span className="text-[24px] font-extrabold leading-none tracking-[-0.03em] num">
                     {g.myScore !== null && g.opScore !== null ? (
                       <>
-                        <span className={g.isWin ? "text-[color:var(--text)]" : "text-[color:var(--text-3)]"}>
-                          {g.myScore}
-                        </span>
-                        <span className="text-[color:var(--text-4)] font-medium">—</span>
-                        <span className={!g.isWin ? "text-[color:var(--text)]" : "text-[color:var(--text-3)]"}>
-                          {g.opScore}
-                        </span>
+                        {g.myScore}
+                        <span className="font-medium text-[color:var(--text-3)]">–{g.opScore}</span>
                       </>
                     ) : (
-                      <span className="text-[color:var(--text-3)]">—</span>
+                      "—"
                     )}
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11.5px] text-[color:var(--text-3)]">
-                    <span>vs {g.opName}</span>
-                    <ArrowUpRight size={14} className="text-[color:var(--text-4)] group-hover:text-[color:var(--brand-ink)] transition-colors" aria-hidden />
-                  </div>
+                  </span>
+                  <span className="text-[13px] text-[color:var(--text-3)]">vs {g.opName}</span>
                   {isHeroGame({ gameWinner: g.heroId, scoreA: g.myScore, scoreB: g.opScore }) &&
                     g.heroName && <HeroTag name={g.heroName} size="sm" />}
                 </Link>
@@ -307,109 +257,73 @@ export default async function HomePage() {
           </section>
         )}
 
-        <div className="grid grid-cols-2 gap-4 max-[1100px]:grid-cols-1">
-          <div className="rounded-[16px] bg-[color:var(--surface-2)] p-4">
-            <SectionHead
-              title="League Leaders"
-              right={
-                <Link href="/leaderboard" className="inline-flex items-center gap-1 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)]">
-                  Full leaderboard <ChevRightSm />
-                </Link>
-              }
-            />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 max-lg:grid-cols-1">
+          <section aria-label="Win rate leaders" className="flex min-w-0 flex-col gap-3">
+            <CardHead title="Win rate leaders" href="/leaderboard" link="Full leaderboard" />
             {leaderboard.length === 0 ? (
-              <div className="mt-3 rounded-[12px] bg-[color:var(--surface)] px-4 py-3 text-[13px] text-[color:var(--text-3)]">
-                No qualifying players yet.
-              </div>
+              <EmptyCard>No one has played enough games to qualify yet.</EmptyCard>
             ) : (
-              <div className="mt-3 rounded-[12px] bg-[color:var(--surface)] px-2 py-1.5 flex flex-col">
+              <ol className="m-0 flex-1 list-none overflow-hidden rounded-[16px] bg-[color:var(--surface)] p-0">
                 {leaderboard.map((row, i) => (
                   <LbRow key={row.player.id} rank={i + 1} row={row} />
                 ))}
-              </div>
+              </ol>
             )}
-          </div>
-          <div className="rounded-[16px] bg-[color:var(--surface-2)] p-4">
-            <SectionHead
-              title="Recent Activity"
-              right={
-                <Link href="/games" className="inline-flex items-center gap-1 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)]">
-                  All games <ChevRightSm />
-                </Link>
-              }
-            />
-            {activity.length === 0 ? (
-              <div className="mt-3 rounded-[12px] bg-[color:var(--surface)] px-4 py-3 text-[13px] text-[color:var(--text-3)]">
-                No activity yet.
-              </div>
+          </section>
+          <section aria-label="Latest results" className="flex min-w-0 flex-col gap-3">
+            <CardHead title="Latest results" href="/games" link="All games" />
+            {results.length === 0 ? (
+              <EmptyCard>No results yet.</EmptyCard>
             ) : (
-              <div className="mt-3 rounded-[12px] bg-[color:var(--surface)] px-2 py-1.5 flex flex-col">
-                {activity.map((a) => {
-                  const showHero =
-                    isHeroGame({ gameWinner: a.heroId, scoreA: a.scoreA, scoreB: a.scoreB }) && !!a.heroName;
-                  return (
+              <ul className="m-0 flex-1 list-none overflow-hidden rounded-[16px] bg-[color:var(--surface)] p-0">
+                {results.map((r, i) => (
+                  <li key={r.id} className={i > 0 ? "shadow-[inset_0_1px_0_0_var(--hairline)]" : ""}>
                     <Link
-                      key={a.id}
-                      href={`/games/${a.id}`}
-                      className="flex items-center justify-between gap-3.5 py-2.5 px-1.5 border-t border-[color:var(--hairline)] first:border-t-0 text-[13px] hover:bg-[color:var(--surface-2)] transition-colors rounded-[6px]"
+                      href={`/games/${r.id}`}
+                      className="flex min-h-[52px] items-center justify-between gap-3 px-4 py-2 text-[14px] transition-colors hover:bg-[color:var(--surface-2)]"
                     >
-                      <span className="flex items-center gap-2 flex-wrap text-[color:var(--text)]">
-                        <span>
-                          <strong className="font-bold">{a.winnerName}</strong> beat{" "}
-                          <strong className="font-bold">{a.loserName}</strong>{" "}
-                          {a.winnerScore !== null && a.loserScore !== null ? `${a.winnerScore}–${a.loserScore}` : ""}
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="num">
+                          <strong className="font-bold">{r.winnerName}</strong> beat {r.loserName}
+                          {r.winnerScore !== null && r.loserScore !== null
+                            ? ` ${r.winnerScore}–${r.loserScore}`
+                            : ""}
                         </span>
-                        {showHero && <HeroTag name={a.heroName!} size="sm" />}
+                        {isHeroGame({ gameWinner: r.heroId, scoreA: r.scoreA, scoreB: r.scoreB }) &&
+                          r.heroName && <HeroTag name={r.heroName} size="sm" />}
                       </span>
-                      <span className="font-[family-name:var(--mono)] text-[11.5px] text-[color:var(--text-3)] num shrink-0">
-                        {fmtWD(a.date)}
-                      </span>
+                      <span className="shrink-0 text-[13px] text-[color:var(--text-3)] num">{fmtWD(r.date)}</span>
                     </Link>
-                  );
-                })}
-              </div>
+                  </li>
+                ))}
+              </ul>
             )}
-          </div>
+          </section>
         </div>
 
         <CommissionerStrip leagueId={currentLeague.id} />
         <MembersStrip leagueId={currentLeague.id} />
 
-        <div>
-          <SectionHead
-            title="Discover"
-            right={
-              <Link href="/discover" className="inline-flex items-center gap-1 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)]">
-                All leagues <ChevRightSm />
-              </Link>
-            }
-          />
-          <div className="mt-3 grid grid-cols-3 gap-3 max-[1100px]:grid-cols-2 max-sm:grid-cols-1">
-            <DiscoverCard
-              you
-              name={currentLeague.name}
-              schedule={currentLeague.schedule ?? "Your home league"}
-              playerCount={leaguePlayerCount}
-              level={currentLeague.level}
-              avatarKind={currentLeague.avatarKind}
-              avatarColor={currentLeague.avatarColor}
-              avatarEmoji={currentLeague.avatarEmoji}
-            />
-            {discover.map((l) => (
-              <DiscoverCard
-                key={l.id}
-                name={l.name}
-                schedule={l.schedule ?? l.description ?? "Open league"}
-                playerCount={l.playerCount}
-                spots={l.spots}
-                level={l.level}
-                avatarKind={l.avatarKind}
-                avatarColor={l.avatarColor}
-                avatarEmoji={l.avatarEmoji}
-              />
-            ))}
-          </div>
-        </div>
+        {discover.length > 0 && (
+          <section aria-label="Other leagues" className="flex flex-col gap-3">
+            <CardHead title="Other leagues to join" href="/discover" link="All leagues" />
+            <div className="grid grid-cols-3 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+              {discover.map((l) => (
+                <DiscoverCard
+                  key={l.id}
+                  name={l.name}
+                  schedule={l.schedule ?? l.description ?? "Open league"}
+                  playerCount={l.playerCount}
+                  spots={l.spots}
+                  level={l.level}
+                  avatarKind={l.avatarKind}
+                  avatarColor={l.avatarColor}
+                  avatarEmoji={l.avatarEmoji}
+                />
+              ))}
+            </div>
+          </section>
+        )}
       </PageFrame>
       <MobileBottomBar active="home" />
     </>
@@ -508,12 +422,52 @@ function RoleHome({ kind, contexts }: { kind: "coach" | "organize"; contexts: My
 
 /* ============== local components ============== */
 
-function ChevRightSm() {
-  return <ChevronRight size={13} />;
+function CardHead({ title, href, link }: { title: string; href: string; link: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="m-0 text-[17px] font-bold tracking-[-0.01em]">{title}</h2>
+      <Link
+        href={href}
+        className="-my-2 inline-flex h-10 items-center gap-0.5 text-[13px] font-semibold text-[color:var(--brand-ink)] hover:underline"
+      >
+        {link} <ChevronRight size={15} aria-hidden />
+      </Link>
+    </div>
+  );
 }
 
-function StatCard({ children }: { children: React.ReactNode }) {
-  return <div className="rounded-[12px] bg-[color:var(--surface)] px-4 py-4">{children}</div>;
+function EmptyCard({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="m-0 rounded-[16px] bg-[color:var(--surface)] px-5 py-8 text-center text-[14px] text-[color:var(--text-2)]">
+      {children}
+    </p>
+  );
+}
+
+function SeasonStat({
+  label,
+  value,
+  sub,
+  tone,
+}: {
+  label: string;
+  value: string;
+  sub: string;
+  tone?: "W" | "L" | null;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-[16px] bg-[color:var(--surface)] p-4 sm:p-5">
+      <dt className="text-[13px] font-semibold text-[color:var(--text-2)]">{label}</dt>
+      <dd
+        className={`m-0 text-[clamp(28px,3.6vw,38px)] font-extrabold leading-none tracking-[-0.03em] num ${
+          tone === "W" ? "text-[color:var(--up)]" : tone === "L" ? "text-[color:var(--down)]" : ""
+        }`}
+      >
+        {value}
+      </dd>
+      <dd className="m-0 text-[13px] text-[color:var(--text-3)] num">{sub}</dd>
+    </div>
+  );
 }
 
 function ProfileNudge({ player }: { player: Player }) {
@@ -564,40 +518,30 @@ function LbRow({
     isMe: boolean;
   };
 }) {
-  const pctTone =
-    row.pct >= 60 ? "text-[color:var(--up)]" : row.pct < 40 ? "text-[color:var(--down)]" : "text-[color:var(--text-2)]";
-  const initials = `${row.player.firstName[0] ?? ""}${row.player.lastName[0] ?? ""}`.toUpperCase();
   return (
-    <Link
-      href={`/players/${row.player.id}`}
-      className={`grid items-center gap-3 py-1 px-1.5 grid-cols-[24px_1fr_80px_80px] max-sm:grid-cols-[24px_1fr_80px] rounded-[6px] transition-colors ${
-        row.isMe ? "bg-[color:var(--brand-soft)]" : "hover:bg-[color:var(--surface-2)]"
+    <li
+      className={`${rank > 1 ? "shadow-[inset_0_1px_0_0_var(--hairline)]" : ""} ${
+        row.isMe ? "bg-[color:var(--brand-soft)]" : ""
       }`}
     >
-      <span
-        className={`inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-[6px] text-[11px] font-bold font-[family-name:var(--mono)] num ${
-          rank === 1 ? "bg-[color:var(--brand-soft)] text-[color:var(--brand-ink)]" : "bg-[color:var(--surface-2)] text-[color:var(--text-3)]"
+      <Link
+        href={`/players/${row.player.id}`}
+        className={`flex min-h-[52px] items-center gap-3 px-4 py-2 text-[14px] transition-colors ${
+          row.isMe ? "" : "hover:bg-[color:var(--surface-2)]"
         }`}
       >
-        {rank}
-      </span>
-      <span className="inline-flex items-center gap-2 min-w-0">
-        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[color:var(--brand)] text-white font-bold text-[10px] flex-shrink-0">
-          {initials}
+        <span className="w-4 shrink-0 text-center text-[13px] font-semibold text-[color:var(--text-3)] num">
+          {rank}
         </span>
-        <span
-          className={`text-[14px] leading-tight truncate hover:text-[color:var(--brand)] ${
-            row.isMe ? "font-semibold text-[color:var(--brand-ink)]" : "font-medium text-[color:var(--text)]"
-          }`}
-        >
+        <span className="min-w-0 flex-1 truncate font-bold">
           {row.player.firstName} {row.player.lastName}
         </span>
-      </span>
-      <span className="font-[family-name:var(--mono)] text-[12px] text-[color:var(--text-3)] text-right num max-sm:hidden">
-        {row.wins}-{row.losses}
-      </span>
-      <span className={`font-extrabold text-[13.5px] text-right num ${pctTone}`}>{row.pct.toFixed(1)}%</span>
-    </Link>
+        <span className="shrink-0 text-[13px] text-[color:var(--text-3)] num">
+          {row.wins}–{row.losses}
+        </span>
+        <span className="w-14 shrink-0 text-right font-extrabold num">{row.pct.toFixed(1)}%</span>
+      </Link>
+    </li>
   );
 }
 
@@ -606,7 +550,6 @@ function DiscoverCard({
   schedule,
   playerCount,
   spots,
-  you,
   level,
   avatarKind,
   avatarColor,
@@ -616,23 +559,13 @@ function DiscoverCard({
   schedule: string;
   playerCount: number;
   spots?: number | null;
-  you?: boolean;
   level?: string;
   avatarKind?: string | null;
   avatarColor?: string | null;
   avatarEmoji?: string | null;
 }) {
   return (
-    <div
-      className={`relative rounded-[14px] border p-4 flex flex-col gap-3 ${
-        you ? "border-[color:var(--brand)]" : "border-[color:var(--hairline-2)] bg-[color:var(--surface)]"
-      }`}
-      style={
-        you
-          ? { background: "radial-gradient(ellipse at top right, var(--brand-soft), transparent 60%), var(--surface)" }
-          : undefined
-      }
-    >
+    <div className="flex flex-col gap-3 rounded-[16px] bg-[color:var(--surface)] p-4">
       <LeagueAvatar kind={avatarKind} color={avatarColor} emoji={avatarEmoji} abbr={(name[0] ?? "?").toUpperCase()} size={32} />
       <div>
         <div className="font-bold text-[15px] leading-tight text-[color:var(--text)]">{name}</div>
@@ -640,11 +573,6 @@ function DiscoverCard({
       </div>
       <div className="flex items-center justify-between gap-2.5 mt-auto">
         <div className="inline-flex gap-1.5 flex-wrap">
-          {you && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[color:var(--up-soft)] text-[color:var(--up)]">
-              <span className="font-extrabold">•</span>You&apos;re in
-            </span>
-          )}
           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[color:var(--surface-2)] text-[color:var(--text-2)] border border-[color:var(--hairline)]">
             {playerCount} players
           </span>
@@ -657,11 +585,10 @@ function DiscoverCard({
         </div>
         <Link
           href="/discover"
-          className={`px-3.5 py-1.5 rounded-full text-[11.5px] font-bold uppercase tracking-[0.06em] ${
-            you ? "bg-[color:var(--surface-2)] text-[color:var(--text)] border border-[color:var(--hairline-2)]" : "bg-[color:var(--brand)] text-white"
-          }`}
+          aria-label={`Join ${name}`}
+          className="inline-flex h-9 items-center rounded-[10px] bg-[color:var(--brand)] px-3.5 text-[13px] font-semibold text-white hover:bg-[color:var(--brand-hover)]"
         >
-          {you ? "Manage" : "Join"}
+          Join
         </Link>
       </div>
     </div>

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { readSession } from "@/lib/auth/session";
 import {
@@ -11,7 +10,9 @@ import { TopBar } from "@/components/bdl/top-bar";
 import { ContextHeader } from "@/components/bdl/context-header/context-header";
 import { CommissionerStrip } from "@/components/bdl/commissioner-strip";
 import { MembersStrip } from "@/components/bdl/members-strip";
-import { PageFrame, SectionHead } from "@/components/bdl/page-frame";
+import { PageFrame } from "@/components/bdl/page-frame";
+import { FilterGroup } from "@/components/bdl/filter-group";
+import { TeamBadge } from "@/components/bdl/team-badge";
 import { MobileBottomBar } from "@/components/bdl/mobile-bottom-bar";
 import { NextGameCard } from "@/components/bdl/next-game-card";
 import { GamesListClient } from "./games-list-client";
@@ -22,6 +23,14 @@ import {
   getPlayerWinPctsForLeague,
 } from "@/lib/queries/games";
 import { getLeaguesWithStats } from "@/lib/queries/leagues";
+import { todayLocal } from "@/lib/format";
+import type { GameListRow } from "@/lib/queries/games";
+
+type Status = "all" | "upcoming" | "completed" | "unscored";
+const STATUSES: Status[] = ["all", "upcoming", "completed", "unscored"];
+
+const isCompleted = (g: GameListRow) =>
+  (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null;
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Games · BDL" };
@@ -31,7 +40,7 @@ export default async function GamesPage({
 }: {
   searchParams: Promise<{
     league?: string;
-    status?: "all" | "upcoming" | "completed";
+    status?: string;
     year?: string;
   }>;
 }) {
@@ -63,12 +72,12 @@ export default async function GamesPage({
   const sp = await searchParams;
   const filter = {
     leagueId: sp.league || null,
-    status: (sp.status ?? "all") as "all" | "upcoming" | "completed",
+    status: STATUSES.find((v) => v === sp.status) ?? "all",
     year: sp.year || null,
   };
 
   const [rowsAll, allLeaguesAll] = await Promise.all([
-    getGamesList(filter),
+    getGamesList({ leagueId: filter.leagueId }),
     getLeaguesWithStats(useAdminScope ? undefined : { scopeIds: scopedLeagueIds! }),
   ]);
 
@@ -77,36 +86,40 @@ export default async function GamesPage({
     : rowsAll.filter((g) => g.leagueId && scopedLeagueIds!.includes(g.leagueId));
   const allLeagues = allLeaguesAll;
 
-  // Pull the soonest still-upcoming game out of the listing and render
-  // it as a hero card above the rows. Skipped on the "Completed" filter.
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
+  // Past its date with no result entered: not upcoming, not completed.
+  const isUnscored = (g: GameListRow) =>
+    !isCompleted(g) && !!g.gameDate && g.gameDate < today;
+  const isUpcoming = (g: GameListRow) => !isCompleted(g) && !isUnscored(g);
+
+  // The soonest upcoming game gets a hero card above the list. It stays in
+  // the list too. Skipped when the filter only shows past games.
   const heroGame =
-    filter.status === "completed"
+    filter.status === "completed" || filter.status === "unscored"
       ? null
       : rows
-          .filter(
-            (g) =>
-              !((g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null) &&
-              (g.gameDate ?? "") >= today,
-          )
+          .filter((g) => isUpcoming(g) && !!g.gameDate)
           .sort((a, b) =>
             (a.gameDate ?? "").localeCompare(b.gameDate ?? "") ||
             (a.gameTime ?? "").localeCompare(b.gameTime ?? ""),
           )[0] ?? null;
-  // Keep the next-up game in the list too — it's also shown as the hero
-  // card above, but having it in the list is the expected behavior.
-  const baseListRows = rows;
 
-  // Years available across the listing (regardless of selected year).
-  // Default-active year = the most recent year that has at least one
-  // row. If the URL has a year, use that.
+  // Default to the most recent year with a game; the URL can pick another.
   const availableYears = Array.from(
-    new Set(baseListRows.map((g) => g.gameDate?.slice(0, 4)).filter(Boolean) as string[]),
+    new Set(rows.map((g) => g.gameDate?.slice(0, 4)).filter(Boolean) as string[]),
   ).sort().reverse();
   const activeYear = filter.year || availableYears[0] || null;
-  const listRows = activeYear
-    ? baseListRows.filter((g) => g.gameDate?.startsWith(activeYear))
-    : baseListRows;
+  // Games without a date belong to no year, so they show under every one.
+  const yearRows = activeYear
+    ? rows.filter((g) => !g.gameDate || g.gameDate.startsWith(activeYear))
+    : rows;
+  const byStatus: Record<Status, GameListRow[]> = {
+    all: yearRows,
+    upcoming: yearRows.filter(isUpcoming),
+    completed: yearRows.filter(isCompleted),
+    unscored: yearRows.filter(isUnscored),
+  };
+  const listRows = byStatus[filter.status];
 
   // Roster for the next-up hero, if attendance is set. Empty arrays
   // render no roster block — the hero falls back to just the matchup.
@@ -161,18 +174,13 @@ export default async function GamesPage({
     streakType: "W" | "L" | null;
     streakCount: number;
     bestWinStreak: number;
-    bestLossStreak: number;
     avgWinMargin: number | null;
-    avgLossMargin: number | null;
   };
   let teamStats: { a: TeamStats; b: TeamStats; totalCompleted: number } | null = null;
-  const distinctLeagues = new Set(rows.map((r) => r.leagueId).filter(Boolean));
+  const distinctLeagues = new Set(yearRows.map((r) => r.leagueId).filter(Boolean));
   if (distinctLeagues.size === 1) {
-    const completed = rows
-      .filter(
-        (g) =>
-          (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null,
-      )
+    const completed = yearRows
+      .filter(isCompleted)
       .sort((a, b) => (a.gameDate ?? "").localeCompare(b.gameDate ?? ""));
     // Per-side accumulators for record, streaks (current + best), and
     // average point margins. Margin uses scoreA/scoreB when present;
@@ -184,11 +192,8 @@ export default async function GamesPage({
       let curType: "W" | "L" | null = null;
       let curCount = 0;
       let bestWin = 0;
-      let bestLoss = 0;
       let winMarginSum = 0;
       let winMarginN = 0;
-      let lossMarginSum = 0;
-      let lossMarginN = 0;
       for (const g of completed) {
         const w =
           g.winTeam ??
@@ -205,13 +210,11 @@ export default async function GamesPage({
           curCount = 1;
         }
         if (won) bestWin = Math.max(bestWin, curCount);
-        else bestLoss = Math.max(bestLoss, curCount);
         if (g.scoreA !== null && g.scoreB !== null) {
           const myScore = forSide === "A" ? g.scoreA : g.scoreB;
           const oppScore = forSide === "A" ? g.scoreB : g.scoreA;
           const margin = Math.abs(myScore - oppScore);
           if (won) { winMarginSum += margin; winMarginN++; }
-          else { lossMarginSum += margin; lossMarginN++; }
         }
       }
       return {
@@ -220,14 +223,12 @@ export default async function GamesPage({
         streakType: curType,
         streakCount: curCount,
         bestWinStreak: bestWin,
-        bestLossStreak: bestLoss,
         avgWinMargin: winMarginN > 0 ? winMarginSum / winMarginN : null,
-        avgLossMargin: lossMarginN > 0 ? lossMarginSum / lossMarginN : null,
       };
     };
     const a = sideStats("A");
     const b = sideStats("B");
-    const sample = completed[0] ?? rows[0];
+    const sample = completed[0] ?? yearRows[0];
     const aName = sample?.teamAName ?? "White";
     const bName = sample?.teamBName ?? "Dark";
     teamStats = {
@@ -250,13 +251,13 @@ export default async function GamesPage({
       <TopBar active="/games" />
       <PageFrame>
         <ContextHeader />
+        {renderListing()}
         {caps.canManage && (
           <>
             <CommissionerStrip leagueId={filter.leagueId ?? undefined} />
             <MembersStrip leagueId={filter.leagueId ?? undefined} />
           </>
         )}
-        {renderListing()}
       </PageFrame>
       <MobileBottomBar active="home" />
     </>
@@ -265,6 +266,30 @@ export default async function GamesPage({
   function renderListing() {
     return (
       <>
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="m-0 text-[clamp(26px,4vw,34px)] font-extrabold leading-none tracking-[-0.03em]">
+              Games
+            </h1>
+            <p className="m-0 text-[13px] text-[color:var(--text-2)] num">
+              {distinctLeagues.size === 1 && yearRows[0]?.leagueName
+                ? `${yearRows[0].leagueName} · `
+                : ""}
+              {byStatus.completed.length} played
+              {byStatus.upcoming.length > 0 && ` · ${byStatus.upcoming.length} upcoming`}
+              {activeYear && ` in ${activeYear}`}
+            </p>
+          </div>
+          <Filters
+            status={filter.status}
+            leagueId={filter.leagueId}
+            leagues={allLeagues}
+            years={availableYears}
+            activeYear={activeYear}
+            unscored={caps.canManage ? byStatus.unscored.length : 0}
+          />
+        </header>
+
         {heroGame && (
           <NextGameCard
             href={`/games/${heroGame.id}`}
@@ -289,249 +314,173 @@ export default async function GamesPage({
         )}
 
         {teamStats && teamStats.totalCompleted > 0 && (
-          <div className="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
-            <TeamSeasonCard t={teamStats.a} side="A" />
-            <TeamSeasonCard t={teamStats.b} side="B" />
-          </div>
+          <SeriesCard a={teamStats.a} b={teamStats.b} year={activeYear} />
         )}
 
-        <SectionHead
-          title="Games"
-          count={
-            <span>
-              {rows.length} game{rows.length === 1 ? "" : "s"}
-            </span>
-          }
+        <GamesListClient
+          key={`${filter.leagueId}:${activeYear}:${filter.status}`}
+          rows={listRows}
+          today={today}
+          showLeague={distinctLeagues.size > 1}
         />
-
-        <FilterBar
-          selected={filter.status}
-          leagueId={filter.leagueId}
-          leagues={allLeagues}
-          years={availableYears}
-          activeYear={activeYear}
-        />
-
-        <GamesListClient rows={listRows} />
       </>
     );
   }
 }
 
-function FilterBar({
-  selected,
+function Filters({
+  status,
   leagueId,
   leagues,
   years,
   activeYear,
+  unscored,
 }: {
-  selected: "all" | "upcoming" | "completed";
+  status: Status;
   leagueId: string | null;
   leagues: { id: string; name: string }[];
   years: string[];
   activeYear: string | null;
+  /** Past games missing a score. Zero hides that filter. */
+  unscored: number;
 }) {
-  const linkFor = ({
-    status = selected,
-    lid = leagueId,
-    year = activeYear,
-  }: {
-    status?: string;
-    lid?: string | null;
-    year?: string | null;
-  } = {}) => {
+  const linkFor = (next: { status?: Status; lid?: string | null; year?: string | null }) => {
+    const { status: st, lid, year } = { status, lid: leagueId, year: activeYear, ...next };
     const params = new URLSearchParams();
-    if (status && status !== "all") params.set("status", status);
+    if (st !== "all") params.set("status", st);
     if (lid) params.set("league", lid);
     if (year) params.set("year", year);
     const qs = params.toString();
     return qs ? `/games?${qs}` : "/games";
   };
-  const Pillish = ({
-    href,
-    active,
-    children,
-  }: {
-    href: string;
-    active: boolean;
-    children: React.ReactNode;
-  }) => (
-    <Link
-      href={href}
-      className={`inline-flex items-center h-8 px-3 rounded-full text-[12px] font-semibold tracking-[0.04em] uppercase transition-colors border ${
-        active
-          ? "bg-[color:var(--brand)] text-white border-transparent"
-          : "bg-[color:var(--surface)] border-[color:var(--hairline-2)] text-[color:var(--text-2)] hover:text-[color:var(--text)]"
-      }`}
-    >
-      {children}
-    </Link>
-  );
+  const statusItem = (key: Status, label: string, count?: number) => ({
+    key,
+    label,
+    count,
+    href: linkFor({ status: key }),
+    active: status === key,
+  });
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <Pillish href={linkFor({ status: "all" })} active={selected === "all"}>
-        All
-      </Pillish>
-      <Pillish href={linkFor({ status: "upcoming" })} active={selected === "upcoming"}>
-        Upcoming
-      </Pillish>
-      <Pillish href={linkFor({ status: "completed" })} active={selected === "completed"}>
-        Completed
-      </Pillish>
-      {years.length > 0 && (
-        <>
-          <span className="mx-1 text-[color:var(--text-4)]" aria-hidden>·</span>
-          {years.map((y) => (
-            <Pillish key={y} href={linkFor({ year: y })} active={activeYear === y}>
-              {y}
-            </Pillish>
-          ))}
-        </>
-      )}
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
       {leagues.length > 1 && (
-        <form method="get" action="/games" className="ml-2">
-          <input type="hidden" name="status" value={selected === "all" ? "" : selected} />
-          {activeYear && <input type="hidden" name="year" value={activeYear} />}
-          <select
-            name="league"
-            defaultValue={leagueId ?? ""}
-            className="h-8 rounded-full border border-[color:var(--hairline-2)] bg-[color:var(--surface)] px-3 text-[12px] cursor-pointer"
-            suppressHydrationWarning
-          >
-            <option value="">All leagues</option>
-            {leagues.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-          <noscript>
-            <button type="submit" className="ml-2 h-8 px-3 rounded-full text-[12px] bg-[color:var(--surface)] border border-[color:var(--hairline-2)]">Apply</button>
-          </noscript>
-        </form>
+        <FilterGroup
+          label="League"
+          // Years differ by league, so switching league resets the year.
+          items={[{ id: null, name: "All leagues" }, ...leagues].map((l) => ({
+            key: l.id ?? "all",
+            label: l.name,
+            href: linkFor({ lid: l.id, year: null }),
+            active: l.id === leagueId,
+          }))}
+        />
       )}
+      {years.length > 1 && (
+        <FilterGroup
+          label="Year"
+          items={years.map((y) => ({
+            key: y,
+            label: y,
+            href: linkFor({ year: y }),
+            active: y === activeYear,
+          }))}
+        />
+      )}
+      <FilterGroup
+        label="Status"
+        items={[
+          statusItem("all", "All"),
+          statusItem("upcoming", "Upcoming"),
+          statusItem("completed", "Completed"),
+          ...(unscored > 0 || status === "unscored"
+            ? [statusItem("unscored", "Needs score", unscored)]
+            : []),
+        ]}
+      />
     </div>
   );
 }
 
-/**
- * Season summary card for one team. Mirrors the gold/silver tinting used
- * elsewhere — silver for the A side ("White"-style team), gold for B
- * ("Dark"-style team). Win % is null when the team hasn't played yet.
- */
-function TeamSeasonCard({
-  t,
-  side,
-}: {
-  t: {
-    name: string;
-    wins: number;
-    losses: number;
-    pct: number | null;
-    streakType: "W" | "L" | null;
-    streakCount: number;
-    bestWinStreak: number;
-    bestLossStreak: number;
-    avgWinMargin: number | null;
-    avgLossMargin: number | null;
-  };
-  side: "A" | "B";
-}) {
-  const isSilver = side === "A";
-  const tint = isSilver ? "rgba(170,178,192,.22)" : "rgba(212,175,55,.22)";
-  const border = isSilver ? "rgba(170,178,192,.45)" : "rgba(212,175,55,.55)";
-  const initial = (t.name[0] ?? "?").toUpperCase();
-  const fmtMargin = (m: number | null) =>
-    m === null ? "—" : m.toFixed(1);
+type SeriesSide = {
+  name: string;
+  wins: number;
+  streakType: "W" | "L" | null;
+  streakCount: number;
+  bestWinStreak: number;
+  avgWinMargin: number | null;
+};
+
+/** The two sides' head-to-head record. One card, because each side's
+ *  losses and losing margin are just the other side's wins. */
+function SeriesCard({ a, b, year }: { a: SeriesSide; b: SeriesSide; year: string | null }) {
+  const decided = a.wins + b.wins;
+  if (decided === 0) return null;
+  const pctA = (a.wins / decided) * 100;
+  const hot = a.streakType === "W" ? a : b.streakType === "W" ? b : null;
+  const margin = (m: number | null) => (m === null ? "—" : m.toFixed(1));
   return (
     <section
-      className="rounded-[16px] border border-[color:var(--hairline-2)] overflow-hidden"
-      style={{
-        background: `linear-gradient(135deg, ${tint}, transparent 70%), var(--surface)`,
-        borderColor: border,
-      }}
+      aria-label={`${a.name} vs ${b.name} record`}
+      className="flex flex-col gap-4 rounded-[16px] bg-[color:var(--surface)] p-5 max-sm:p-4"
     >
-      <div className="px-5 py-3.5 flex flex-col gap-2.5">
-        <div className="flex items-center gap-2.5">
-          <span
-            aria-hidden
-            className={`inline-flex items-center justify-center w-8 h-8 rounded-[10px] font-extrabold text-[13px] ${
-              isSilver ? "bg-[var(--tb-white-bg)] text-[var(--tb-white-fg)]" : "bg-[var(--tb-dark-bg)] text-[var(--tb-dark-fg)]"
-            }`}
-            style={{
-              boxShadow: "inset 0 0 0 1px var(--mark-inset)",
-            }}
-          >
-            {initial}
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-extrabold text-[16px] text-[color:var(--text)] leading-none">
-              {t.name}
-            </span>
-            <span className="text-[10px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)] leading-none">
-              Season
-            </span>
-          </div>
-        </div>
-        <div className="grid grid-cols-3 gap-x-3 gap-y-2.5">
-          <Stat label="Record">
-            <span className="font-[family-name:var(--mono)] num font-extrabold text-[18px]">
-              {t.wins}
-              <span className="text-[color:var(--text-4)] font-bold mx-[-2px]">–</span>
-              {t.losses}
-            </span>
-          </Stat>
-          <Stat label="Win %">
-            <span className="font-[family-name:var(--mono)] num font-extrabold text-[18px]">
-              {t.pct === null ? "—" : `${t.pct.toFixed(1)}`}
-              {t.pct !== null && (
-                <span className="text-[color:var(--text-3)] text-[11px] font-bold ml-0.5">
-                  %
-                </span>
-              )}
-            </span>
-          </Stat>
-          <Stat label="Best W / L">
-            <span className="font-[family-name:var(--mono)] num font-extrabold text-[18px]">
-              <span className="text-[color:var(--up)]">
-                {t.bestWinStreak > 0 ? `W${t.bestWinStreak}` : "—"}
-              </span>
-              <span className="text-[color:var(--text-4)] font-bold mx-1">·</span>
-              <span className="text-[color:var(--down)]">
-                {t.bestLossStreak > 0 ? `L${t.bestLossStreak}` : "—"}
-              </span>
-            </span>
-          </Stat>
-          <Stat label="Avg +/− · Wins">
-            <span className="font-[family-name:var(--mono)] num font-extrabold text-[18px] text-[color:var(--up)]">
-              {t.avgWinMargin === null ? "—" : `+${fmtMargin(t.avgWinMargin)}`}
-            </span>
-          </Stat>
-          <Stat label="Avg +/− · Losses">
-            <span className="font-[family-name:var(--mono)] num font-extrabold text-[18px] text-[color:var(--down)]">
-              {t.avgLossMargin === null ? "—" : `−${fmtMargin(t.avgLossMargin)}`}
-            </span>
-          </Stat>
-        </div>
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <SeriesTeam side={a} team="white" pct={pctA} />
+        <span className="text-center text-[13px] font-medium text-[color:var(--text-3)]">
+          {year ? `${year} series` : "Series"}
+        </span>
+        <SeriesTeam side={b} team="dark" pct={100 - pctA} />
       </div>
+      <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full">
+        <div style={{ width: `${pctA}%` }} className="bg-[color:var(--brand)]" />
+        <div className="flex-1 bg-[color:var(--text-4)]" />
+      </div>
+      <dl className="m-0 grid grid-cols-3 gap-4 max-sm:grid-cols-1 max-sm:gap-2">
+        <Fact term="Current streak">
+          {hot ? `${hot.name}, ${hot.streakCount} win${hot.streakCount === 1 ? "" : "s"}` : "—"}
+        </Fact>
+        <Fact term="Longest win streak">
+          {a.name} {a.bestWinStreak} · {b.name} {b.bestWinStreak}
+        </Fact>
+        <Fact term="Average winning margin">
+          {a.name} {margin(a.avgWinMargin)} · {b.name} {margin(b.avgWinMargin)}
+        </Fact>
+      </dl>
     </section>
   );
 }
 
-function Stat({
-  label,
-  children,
+function SeriesTeam({
+  side,
+  team,
+  pct,
 }: {
-  label: string;
-  children: React.ReactNode;
+  side: SeriesSide;
+  team: "white" | "dark";
+  pct: number;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="text-[10px] font-semibold tracking-[0.14em] uppercase text-[color:var(--text-3)]">
-        {label}
-      </span>
-      <span className="leading-none">{children}</span>
+    <div className={`flex min-w-0 items-center gap-3 ${team === "dark" ? "flex-row-reverse text-right" : ""}`}>
+      {/* The badge letters are W and D, so only show it for those names. */}
+      {side.name.toLowerCase() === team && (
+        <TeamBadge team={team} size={40} className="shrink-0 max-sm:hidden" />
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        <span className="truncate text-[14px] font-semibold text-[color:var(--text-2)]">
+          {side.name}
+        </span>
+        <span className="text-[30px] font-extrabold leading-none tracking-[-0.03em] num">
+          {side.wins}
+        </span>
+        <span className="text-[12px] text-[color:var(--text-3)] num">{pct.toFixed(1)}% of games</span>
+      </div>
     </div>
   );
 }
 
+function Fact({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 max-sm:flex-row max-sm:justify-between max-sm:gap-3">
+      <dt className="text-[12px] text-[color:var(--text-3)]">{term}</dt>
+      <dd className="m-0 text-[13px] font-semibold num">{children}</dd>
+    </div>
+  );
+}

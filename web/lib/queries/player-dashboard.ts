@@ -22,6 +22,7 @@ import {
   type League,
 } from "@/lib/db";
 import { getMatchupOdds } from "@/lib/queries/games";
+import { todayLocal } from "@/lib/format";
 
 /* ---------- Helpers ---------- */
 
@@ -82,14 +83,11 @@ export type SeasonStats = {
   losses: number;
   played: number;
   winPct: number | null;
-  last5Delta: number | null;
   gamesPlayedPct: number | null;
   myCompletedCount: number;
   leagueCompletedCount: number;
   streakType: "W" | "L" | null;
   streakCount: number;
-  totalWeeks: number;
-  weekOf: number;
 };
 
 export async function getSeasonStats(
@@ -118,17 +116,6 @@ export async function getSeasonStats(
   const played = wins + losses;
   const winPct = played > 0 ? (wins / played) * 100 : null;
 
-  const last5 = myCompleted.slice(-5);
-  const prior = myCompleted.slice(0, Math.max(0, myCompleted.length - 5));
-  const last5Wins = last5.filter((g) => sides.get(g.id) === gameWinTeam(g)).length;
-  const priorWins = prior.filter((g) => sides.get(g.id) === gameWinTeam(g)).length;
-  const last5Pct = last5.length > 0 ? (last5Wins / last5.length) * 100 : 0;
-  const priorPct = prior.length > 0 ? (priorWins / prior.length) * 100 : 0;
-  const last5Delta =
-    last5.length > 0 && prior.length > 0
-      ? Number((last5Pct - priorPct).toFixed(1))
-      : null;
-
   const leagueCompletedCount = completedAll.length;
   const myCompletedCount = myCompleted.length;
   const gamesPlayedPct =
@@ -152,22 +139,16 @@ export async function getSeasonStats(
     } else break;
   }
 
-  const totalWeeks = allGames.length;
-  const weekOf = Math.min(totalWeeks, completedAll.length + 1);
-
   return {
     wins,
     losses,
     played,
     winPct,
-    last5Delta,
     gamesPlayedPct,
     myCompletedCount,
     leagueCompletedCount,
     streakType,
     streakCount,
-    totalWeeks,
-    weekOf,
   };
 }
 
@@ -296,7 +277,7 @@ export async function getNextGame(
   playerId: string,
   leagueId: string,
 ): Promise<NextGame | null> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const all = await db
     .select()
     .from(games)
@@ -381,7 +362,7 @@ export async function getUpcomingMarkets(
   leagueId: string,
   limit = 5,
 ): Promise<UpcomingMarket[]> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayLocal();
   const all = await db
     .select()
     .from(games)
@@ -544,9 +525,9 @@ export async function getLeaderboard(
   return ranked.slice(0, limit);
 }
 
-/* ---------- Recent activity ---------- */
+/* ---------- Recent league results ---------- */
 
-export type ActivityItem = {
+export type ResultItem = {
   id: string;
   date: string | null;
   winnerName: string;
@@ -559,10 +540,10 @@ export type ActivityItem = {
   scoreB: number | null;
 };
 
-export async function getRecentActivity(
+export async function getRecentResults(
   leagueId: string,
   limit = 3,
-): Promise<ActivityItem[]> {
+): Promise<ResultItem[]> {
   const all = await db
     .select()
     .from(games)
@@ -674,16 +655,6 @@ export async function getDiscoverLeagues(
       avatarEmoji: l.avatarEmoji ?? null,
     };
   });
-}
-
-/* ---------- Player count for current league ---------- */
-
-export async function getLeaguePlayerCount(leagueId: string): Promise<number> {
-  const rows = await db
-    .select({ n: count() })
-    .from(leaguePlayers)
-    .where(eq(leaguePlayers.leagueId, leagueId));
-  return Number(rows[0]?.n ?? 0);
 }
 
 /* ---------- Resolve "me" ---------- */
