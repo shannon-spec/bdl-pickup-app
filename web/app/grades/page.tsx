@@ -135,12 +135,6 @@ export default async function GradesPage({
               );
             })}
           </ul>
-
-          <div className="rk-bottom">
-            <Link href="/about" className="rk-secondary-link">
-              About BDL →
-            </Link>
-          </div>
         </div>
       </PageFrame>
       <MobileBottomBar active="home" />
@@ -273,23 +267,12 @@ const pageStyles = `
     max-width: 56ch;
     line-height: 1.55;
   }
-  .rk-bottom {
-    padding: 14px 28px 22px;
-    border-top: 1px solid var(--hairline);
-  }
-  .rk-secondary-link {
-    font-size: 13px;
-    color: var(--text-3);
-    text-decoration: none;
-  }
-  .rk-secondary-link:hover { color: var(--text); }
 
   @media (max-width: 600px) {
     .rk-page-header { padding: 22px 18px 6px; }
     .rk-page .rk-tabs { margin: 14px 18px 4px; }
     .rk-page .rk-rows { padding: 0 18px 8px; }
     .rk-page .rk-note { margin: 12px 18px 6px; }
-    .rk-bottom { padding: 14px 18px 22px; }
     .rk-page .rk-row {
       grid-template-columns: 1fr;
       gap: 8px;
