@@ -24,13 +24,13 @@ export function MoreMenu({ items, active }: { items: Item[]; active?: string }) 
   const anyActive = items.some((i) => i.href === active);
 
   return (
-    <div ref={ref} className="relative max-sm:hidden">
+    <div ref={ref} className="relative max-lg:hidden">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         className={cn(
-          "inline-flex items-center gap-1 px-3 py-2 rounded-[10px] text-[12px] font-bold uppercase tracking-[0.07em] transition-colors",
+          "inline-flex items-center gap-1 px-3 max-xl:px-2.5 py-2 rounded-[10px] text-[12px] font-bold uppercase tracking-[0.07em] transition-colors",
           "hover:bg-[rgba(120,185,255,0.38)] hover:text-white",
           open || anyActive
             ? "bg-[rgba(120,185,255,0.44)] text-white"

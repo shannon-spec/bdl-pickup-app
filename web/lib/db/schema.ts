@@ -756,6 +756,9 @@ export const joinRequests = pgTable(
     contextId: uuid("context_id").notNull(),
     message: text("message"),
     status: joinRequestStatusEnum("status").notNull().default("pending"),
+    // Sponsorships were removed from the app, so nothing writes these three
+    // columns any more. Kept (with sponsor_status above) so db:push doesn't
+    // drop data; requests made before the removal still show their sponsor.
     sponsorPlayerId: uuid("sponsor_player_id").references(() => players.id, {
       onDelete: "set null",
     }),

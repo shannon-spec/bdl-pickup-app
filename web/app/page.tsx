@@ -127,16 +127,18 @@ export default async function FrontDoor() {
           }}
         >
           <div className="flex items-center gap-2 min-w-0">
-            <MobileNav
-              primary={primary}
-              more={more}
-              isSignedIn={isSignedIn}
-              isAdmin={caps.view === "admin"}
-              profileHref={session?.playerId ? `/players/${session.playerId}` : null}
-              unreadCount={unreadCount}
-              signOutAction={signOut}
-              className="border border-white/15 bg-white/10 text-white/80 hover:text-white hover:bg-[rgba(120,185,255,0.38)] hover:border-[rgba(120,185,255,0.55)] transition-colors"
-            />
+            <div className="sm:hidden">
+              <MobileNav
+                primary={primary}
+                more={more}
+                isSignedIn={isSignedIn}
+                isAdmin={caps.view === "admin"}
+                profileHref={session?.playerId ? `/players/${session.playerId}` : null}
+                unreadCount={unreadCount}
+                signOutAction={signOut}
+                className="border border-white/15 bg-white/10 text-white/80 hover:text-white hover:bg-[rgba(120,185,255,0.38)] hover:border-[rgba(120,185,255,0.55)] transition-colors"
+              />
+            </div>
             <Link href="/" aria-label="BDL home" className="min-w-0">
               <Image
                 src="/bdl-lockup-dark.png"

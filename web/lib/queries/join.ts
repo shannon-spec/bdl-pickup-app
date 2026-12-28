@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import {
   db,
   joinRequests,
@@ -32,68 +32,6 @@ export async function getMyJoinStatuses(
     if (!m.has(k)) m.set(k, r.status as JoinStatus);
   }
   return m;
-}
-
-export type SponsorRequest = {
-  id: string;
-  requesterName: string;
-  requesterInitials: string;
-  contextType: string;
-  contextName: string;
-  message: string | null;
-};
-
-/** Pending sponsorship asks for the signed-in player (Player Sponsor flow). */
-export async function getPendingSponsorships(
-  session: Session | null,
-): Promise<SponsorRequest[]> {
-  if (!session?.playerId) return [];
-  const rows = await db
-    .select()
-    .from(joinRequests)
-    .where(
-      and(
-        eq(joinRequests.sponsorPlayerId, session.playerId),
-        eq(joinRequests.sponsorStatus, "pending"),
-      ),
-    )
-    .orderBy(desc(joinRequests.createdAt));
-  if (!rows.length) return [];
-
-  const pids = [...new Set(rows.map((r) => r.playerId))];
-  const pr = await db
-    .select({ id: players.id, f: players.firstName, l: players.lastName })
-    .from(players)
-    .where(inArray(players.id, pids));
-  const pMap = new Map(pr.map((p) => [p.id, p]));
-
-  const nameMap = new Map<string, string>();
-  const ids = (t: string) =>
-    [...new Set(rows.filter((r) => r.contextType === t).map((r) => r.contextId))];
-  const [lg, tm, to, cm] = await Promise.all([
-    ids("LEAGUE").length ? db.select({ id: leagues.id, name: leagues.name }).from(leagues).where(inArray(leagues.id, ids("LEAGUE"))) : Promise.resolve([]),
-    ids("TEAM").length ? db.select({ id: teams.id, name: teams.name }).from(teams).where(inArray(teams.id, ids("TEAM"))) : Promise.resolve([]),
-    ids("TOURNAMENT").length ? db.select({ id: tournaments.id, name: tournaments.name }).from(tournaments).where(inArray(tournaments.id, ids("TOURNAMENT"))) : Promise.resolve([]),
-    ids("COMMUNITY").length ? db.select({ id: communities.id, name: communities.name }).from(communities).where(inArray(communities.id, ids("COMMUNITY"))) : Promise.resolve([]),
-  ]);
-  lg.forEach((r) => nameMap.set(`LEAGUE:${r.id}`, r.name));
-  tm.forEach((r) => nameMap.set(`TEAM:${r.id}`, r.name));
-  to.forEach((r) => nameMap.set(`TOURNAMENT:${r.id}`, r.name));
-  cm.forEach((r) => nameMap.set(`COMMUNITY:${r.id}`, r.name));
-
-  return rows.map((r) => {
-    const p = pMap.get(r.playerId);
-    const name = p ? `${p.f} ${p.l ?? ""}`.trim() : "A player";
-    return {
-      id: r.id,
-      requesterName: name,
-      requesterInitials:
-        `${p?.f?.[0] ?? ""}${p?.l?.[0] ?? ""}`.toUpperCase() || "•",
-      contextType: r.contextType,
-      contextName: nameMap.get(`${r.contextType}:${r.contextId}`) ?? "—",
-      message: r.message,
-    };
-  });
 }
 
 export type ManagerRequest = {

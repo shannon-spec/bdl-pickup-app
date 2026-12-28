@@ -129,13 +129,13 @@ export async function TopBar({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "px-3 py-2 rounded-[10px] text-[12px] leading-none font-bold uppercase tracking-[0.07em] transition-colors",
+                  "px-3 max-xl:px-2.5 py-2 rounded-[10px] text-[12px] leading-none font-bold uppercase tracking-[0.07em] transition-colors",
                   "hover:bg-[rgba(120,185,255,0.38)] hover:text-white",
                   isActive
                     ? "bg-[rgba(120,185,255,0.44)] text-white"
                     : "text-white/55",
-                  !isActive && "max-md:hidden",
-                  "max-sm:hidden",
+                  // Six items need ~1024px; below that the drawer takes over.
+                  "max-lg:hidden",
                 )}
                 data-active={isActive || undefined}
               >

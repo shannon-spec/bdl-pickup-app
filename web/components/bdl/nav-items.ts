@@ -17,6 +17,8 @@ export type NavLink = { label: string; href: string; badge?: string };
 // (under the bar) handles which league/team is active.
 export const PRIMARY_NAV: NavItem[] = [
   { label: "Home", href: "/home", views: ["player", "commissioner", "admin"], signedInOnly: true },
+  { label: "Games", href: "/games", views: ["player", "commissioner", "admin"] },
+  { label: "Stats", href: "/stats", views: ["player", "commissioner", "admin"], badge: "beta" },
   { label: "Discover", href: "/discover", views: ["player", "commissioner", "admin"] },
   { label: "Leaderboard", href: "/leaderboard", views: ["player", "commissioner", "admin"] },
   { label: "Manage", href: "/manage", views: ["player", "commissioner", "admin"], signedInOnly: true },
@@ -25,11 +27,8 @@ export const PRIMARY_NAV: NavItem[] = [
 // Everything else lives under the "More ▾" overflow menu (desktop) or the
 // "More" group of the mobile drawer.
 export const MORE_NAV: NavItem[] = [
-  { label: "Games", href: "/games", views: ["player", "commissioner", "admin"] },
   { label: "Players", href: "/players", views: ["player", "commissioner", "admin"] },
-  { label: "Stats", href: "/stats", views: ["player", "commissioner", "admin"], badge: "beta" },
   { label: "Activity", href: "/activity", views: ["player", "commissioner", "admin"] },
-  { label: "Sponsorships", href: "/sponsor", views: ["player", "commissioner", "admin"], signedInOnly: true },
   { label: "Leagues", href: "/leagues", views: ["commissioner", "admin"] },
   { label: "Commissioners", href: "/admin/commissioners", views: ["admin"] },
 ];

@@ -8,7 +8,6 @@ import {
   BarChart3,
   CalendarDays,
   Compass,
-  Handshake,
   Home,
   LogOut,
   Mail,
@@ -36,14 +35,13 @@ const ICONS: Record<string, React.ReactNode> = {
   "/players": <Users2 size={17} />,
   "/stats": <BarChart3 size={17} />,
   "/activity": <Activity size={17} />,
-  "/sponsor": <Handshake size={17} />,
   "/leagues": <Shield size={17} />,
   "/admin/commissioners": <Shield size={17} />,
 };
 
 /**
- * Hamburger + slide-in drawer (mobile only). The top bar hides its nav
- * below `sm`, so this is the only way to reach anything past the five
+ * Hamburger + slide-in drawer (below `lg`). The top bar hides its nav
+ * there, so this is the only way to reach anything past the five
  * slots in the bottom bar.
  */
 export function MobileNav({
@@ -103,7 +101,7 @@ export function MobileNav({
         aria-label="Open menu"
         aria-expanded={open}
         className={cn(
-          "sm:hidden relative inline-flex items-center justify-center",
+          "lg:hidden relative inline-flex items-center justify-center",
           "w-[34px] h-[34px] rounded-[var(--r-lg)]",
           className,
         )}
@@ -115,7 +113,7 @@ export function MobileNav({
           `--z-sticky`, so a drawer rendered inside it would sit *below*
           the mobile bottom bar no matter how high its own z-index goes. */}
       {open && createPortal(
-        <div className="sm:hidden fixed inset-0 z-[var(--z-modal)]">
+        <div className="lg:hidden fixed inset-0 z-[var(--z-modal)]">
           <button
             type="button"
             aria-label="Close menu"
