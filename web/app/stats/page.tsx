@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { eq } from "drizzle-orm";
+import { ChevronDown } from "lucide-react";
 import { TopBar } from "@/components/bdl/top-bar";
 import { ContextHeader } from "@/components/bdl/context-header/context-header";
-import { PageFrame, SectionHead } from "@/components/bdl/page-frame";
+import { PageFrame } from "@/components/bdl/page-frame";
 import { MobileBottomBar } from "@/components/bdl/mobile-bottom-bar";
 import { readSession } from "@/lib/auth/session";
 import { getViewCaps } from "@/lib/auth/view";
@@ -12,11 +13,8 @@ import {
 } from "@/lib/auth/perms";
 import { db, leagues } from "@/lib/db";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
-import {
-  getLeaguePlayerStats,
-  type StatLine,
-} from "@/lib/queries/player-stats";
-import { StatsTable, AwardKey } from "./stats-table";
+import { getLeaguePlayerStats } from "@/lib/queries/player-stats";
+import { StatsExplorer, AwardKey } from "./stats-explorer";
 
 const EXAMPLE_LEAGUE_NAME = "CPA League";
 
@@ -58,70 +56,58 @@ export default async function StatsPage({
   // Stats are always scoped to a single league (no "All leagues" view).
   // Default to the explicit param → active-league cookie → first in scope.
   const activeLeagueId = await getActiveLeagueId();
-  const selectedLeagueId =
-    sp.league || activeLeagueId || scopeLeagueIds?.[0] || null;
-
   const data = await getLeaguePlayerStats({
-    leagueId: selectedLeagueId,
+    leagueId: sp.league || activeLeagueId || scopeLeagueIds?.[0] || null,
     year: sp.year || null,
     scopeLeagueIds,
   });
-  // If nothing resolved yet (e.g. admin without an active league), fall back
-  // to the first available league so a real league is always selected.
-  const effectiveLeagueId = selectedLeagueId || data.leagueOptions[0]?.id || null;
 
-  const qualified = data.players.filter((p) => p.qualified);
-  const holding = data.players.filter((p) => !p.qualified);
+  const year = sp.year || "all";
+  const leagueName = data.leagueOptions.find((l) => l.id === data.leagueId)?.name;
 
   return (
     <>
       <TopBar active="/stats" />
       <PageFrame>
         <ContextHeader />
-        <SectionHead
-          title="Player Stats"
-          count={
-            <span>
-              {data.players.length} player{data.players.length === 1 ? "" : "s"} ·{" "}
-              {data.totalGames} game{data.totalGames === 1 ? "" : "s"} with stats
-            </span>
-          }
-        />
 
-        <FilterBar
-          leagueId={effectiveLeagueId}
-          year={sp.year || "all"}
-          leagues={data.leagueOptions}
-          years={data.yearOptions}
-        />
+        <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <h1 className="m-0 text-[clamp(26px,4vw,34px)] font-extrabold leading-none tracking-[-0.03em]">
+              Player Stats
+            </h1>
+            <p className="m-0 text-[13px] text-[color:var(--text-2)] num">
+              {leagueName ? `${leagueName} · ` : ""}
+              {data.players.length} player{data.players.length === 1 ? "" : "s"} ·{" "}
+              {data.totalGames} game{data.totalGames === 1 ? "" : "s"} tracked
+            </p>
+          </div>
+          <Filters
+            leagueId={data.leagueId}
+            year={year}
+            leagues={data.leagueOptions}
+            years={data.yearOptions}
+          />
+        </header>
 
         {data.players.length === 0 ? (
-          <div className="rounded-[16px] bg-[color:var(--surface)] p-12 text-center text-[color:var(--text-3)] text-[14px] shadow-[inset_0_0_0_1px_var(--hairline-2)]">
-            No box-score stats recorded yet. Enter a game&apos;s box score to see
-            player stats here.
+          <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-14 text-center text-[14px] text-[color:var(--text-2)]">
+            No box scores recorded{year === "all" ? " yet" : ` for ${year}`}.
+            Player stats appear here once a game&apos;s box score is entered.
           </div>
         ) : (
           <>
-            <AwardKey />
-            {qualified.length > 0 ? (
-              <StatsTable rows={qualified} meId={meId} />
-            ) : (
-              <div className="rounded-[16px] bg-[color:var(--surface)] p-8 text-center text-[13px] text-[color:var(--text-3)] shadow-[inset_0_0_0_1px_var(--hairline-2)]">
-                No players have qualified for a BDL rating yet — everyone is in
-                the Qualifying list below until they reach{" "}
-                {data.minGamesToQualify} game
-                {data.minGamesToQualify === 1 ? "" : "s"}.
-              </div>
-            )}
-            {holding.length > 0 && (
-              <HoldingTank
-                rows={holding}
-                meId={meId}
-                minGames={data.minGamesToQualify}
-                totalGames={data.totalGames}
-              />
-            )}
-            <PowerExplainer />
+            <StatsExplorer
+              key={`${data.leagueId}:${year}`}
+              players={data.players}
+              meId={meId}
+              minGames={data.minGamesToQualify}
+              totalGames={data.totalGames}
+            />
+            <RatingExplainer
+              minGames={data.minGamesToQualify}
+              totalGames={data.totalGames}
+            />
           </>
         )}
       </PageFrame>
@@ -130,92 +116,8 @@ export default async function StatsPage({
   );
 }
 
-function HoldingTank({
-  rows,
-  meId,
-  minGames,
-  totalGames,
-}: {
-  rows: StatLine[];
-  meId: string | null;
-  minGames: number;
-  totalGames: number;
-}) {
-  return (
-    <section className="flex flex-col gap-3">
-      <SectionHead
-        title="Qualifying"
-        count={<span>{rows.length} not yet qualified</span>}
-      />
-      <p className="text-[13px] leading-relaxed text-[color:var(--text-2)]">
-        Players earn a BDL rating and enter the ranking once they&apos;ve played
-        at least a third of the league&apos;s games with a recorded stat line —{" "}
-        <strong>
-          {minGames} of {totalGames} game{totalGames === 1 ? "" : "s"}
-        </strong>
-        . These players aren&apos;t there yet, so they&apos;re still qualifying.
-      </p>
-      <StatsTable rows={rows} meId={meId} variant="holding" minGames={minGames} />
-    </section>
-  );
-}
-
-function Factor({ term, children }: { term: string; children: React.ReactNode }) {
-  return (
-    <li className="flex flex-col gap-0.5">
-      <span className="text-[12.5px] font-bold text-[color:var(--text)]">{term}</span>
-      <span className="text-[12.5px] leading-snug text-[color:var(--text-3)]">
-        {children}
-      </span>
-    </li>
-  );
-}
-
-function PowerExplainer() {
-  return (
-    <section className="flex flex-col gap-4 rounded-[16px] bg-[color:var(--surface)] p-5 shadow-[inset_0_0_0_1px_var(--hairline-2)]">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-[11px] font-bold uppercase tracking-[0.12em] text-[color:var(--text-3)]">
-          How the BDL Power Score works
-        </h2>
-        <p className="text-[13px] leading-relaxed text-[color:var(--text-2)]">
-          BDL is a single rating that blends four things, then scales the result
-          so an average player in the league and time frame you&apos;re viewing
-          lands around <strong>50</strong>.
-        </p>
-      </div>
-
-      <ul className="grid gap-3.5 sm:grid-cols-2">
-        <Factor term="Production">
-          Per-game box-score value: PTS + 1.5×(REB + AST) + 2.5×(STL + BLK) − TOV.
-        </Factor>
-        <Factor term="Efficiency">
-          Scaled by True Shooting % — points per shot, counting free throws — so
-          the same line rewards the better shooter.
-        </Factor>
-        <Factor term="Winning">
-          A small boost for players whose teams win more of their games.
-        </Factor>
-        <Factor term="Sample">
-          Early lines are pulled toward average until a player has more games, so
-          a single big night doesn&apos;t dominate.
-        </Factor>
-      </ul>
-
-      <p className="text-[12.5px] leading-relaxed text-[color:var(--text-3)]">
-        The blended score is anchored to whatever league and year you&apos;re
-        viewing: <strong className="text-[color:var(--text-2)]">~50</strong> is
-        average, <strong className="text-[color:var(--text-2)]">~75</strong> is
-        strong, and{" "}
-        <strong className="text-[color:var(--text-2)]">90–100+</strong> is elite.
-        It&apos;s never capped and never negative. The small “Nth&nbsp;pct” under
-        each rating is where that player ranks within the current filter.
-      </p>
-    </section>
-  );
-}
-
-function FilterBar({
+/** League and season pickers. Each one only appears when there's a choice. */
+function Filters({
   leagueId,
   year,
   leagues,
@@ -229,47 +131,132 @@ function FilterBar({
   const linkFor = (lid: string | null, y: string) => {
     const params = new URLSearchParams();
     if (lid) params.set("league", lid);
-    if (y && y !== "all") params.set("year", y);
+    if (y !== "all") params.set("year", y);
     const qs = params.toString();
     return qs ? `/stats?${qs}` : "/stats";
   };
-  const FilterPill = ({
-    href,
-    active,
-    children,
-  }: {
-    href: string;
-    active: boolean;
-    children: React.ReactNode;
-  }) => (
-    <Link
-      href={href}
-      className={`inline-flex items-center h-8 px-3 rounded-full text-[12px] font-semibold tracking-[0.04em] uppercase transition-colors border ${
-        active
-          ? "bg-[color:var(--brand)] text-white border-transparent"
-          : "bg-[color:var(--surface)] border-[color:var(--hairline-2)] text-[color:var(--text-2)] hover:text-[color:var(--text)]"
-      }`}
-    >
-      {children}
-    </Link>
-  );
+  const showYears = years.length > 1 || year !== "all";
+  if (leagues.length <= 1 && !showYears) return null;
 
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      {leagues.map((l) => (
-        <FilterPill key={l.id} href={linkFor(l.id, year)} active={leagueId === l.id}>
-          {l.name}
-        </FilterPill>
-      ))}
-      <span className="mx-1 text-[color:var(--text-4)]">·</span>
-      <FilterPill href={linkFor(leagueId, "all")} active={year === "all"}>
-        All time
-      </FilterPill>
-      {years.map((y) => (
-        <FilterPill key={y} href={linkFor(leagueId, y)} active={year === y}>
-          {y}
-        </FilterPill>
-      ))}
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+      {leagues.length > 1 && (
+        <FilterGroup
+          label="League"
+          items={leagues.map((l) => ({
+            key: l.id,
+            label: l.name,
+            // Years differ by league, so switching league resets the season.
+            href: linkFor(l.id, "all"),
+            active: l.id === leagueId,
+          }))}
+        />
+      )}
+      {showYears && (
+        <FilterGroup
+          label="Season"
+          items={["all", ...years].map((y) => ({
+            key: y,
+            label: y === "all" ? "All time" : y,
+            href: linkFor(leagueId, y),
+            active: y === year,
+          }))}
+        />
+      )}
     </div>
+  );
+}
+
+function FilterGroup({
+  label,
+  items,
+}: {
+  label: string;
+  items: { key: string; label: string; href: string; active: boolean }[];
+}) {
+  return (
+    <nav
+      aria-label={label}
+      className="flex max-w-full gap-1 overflow-x-auto rounded-[12px] bg-[color:var(--surface)] p-1 [scrollbar-width:none]"
+    >
+      {items.map((i) => (
+        <Link
+          key={i.key}
+          href={i.href}
+          scroll={false}
+          aria-current={i.active ? "true" : undefined}
+          className={`inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-[8px] px-3 text-[13px] font-semibold transition-colors ${
+            i.active
+              ? "bg-[color:var(--brand-soft)] text-[color:var(--brand-ink)]"
+              : "text-[color:var(--text-2)] hover:text-[color:var(--text)]"
+          }`}
+        >
+          {i.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function Factor({ term, children }: { term: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-[13px] font-bold">{term}</dt>
+      <dd className="m-0 text-[13px] leading-relaxed text-[color:var(--text-2)]">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+function RatingExplainer({
+  minGames,
+  totalGames,
+}: {
+  minGames: number;
+  totalGames: number;
+}) {
+  return (
+    <details className="group rounded-[16px] bg-[color:var(--surface)]">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-[14px] font-bold [&::-webkit-details-marker]:hidden">
+        How BDL ratings and badges work
+        <ChevronDown
+          size={18}
+          aria-hidden
+          className="shrink-0 text-[color:var(--text-3)] transition-transform group-open:rotate-180"
+        />
+      </summary>
+      <div className="flex flex-col gap-5 px-5 pb-5">
+        <p className="m-0 max-w-[70ch] text-[13px] leading-relaxed text-[color:var(--text-2)]">
+          The BDL Power Score blends production, efficiency, winning and sample
+          size into one rating for the league and season you&apos;re viewing.
+          About <strong>50</strong> is average, <strong>75</strong> is strong,
+          and <strong>90 and up</strong> is elite. It has no upper limit and
+          never goes below zero.
+        </p>
+        <dl className="m-0 grid gap-4 sm:grid-cols-2">
+          <Factor term="Production">
+            Per-game value: PTS + 1.5 × (REB + AST) + 2.5 × (STL + BLK) − TOV.
+          </Factor>
+          <Factor term="Efficiency">
+            Scaled by True Shooting %, which is points per shot counting free
+            throws, so the same line rewards the better shooter.
+          </Factor>
+          <Factor term="Winning">
+            A small boost for players whose teams win more of their games.
+          </Factor>
+          <Factor term="Sample size">
+            Early results count for less until a player has more games, so one
+            big night doesn&apos;t dominate.
+          </Factor>
+          <Factor term="Qualifying">
+            Players are ranked once they have a stat line in at least a third of
+            the league&apos;s games. Right now that&apos;s {minGames} of{" "}
+            {totalGames}.
+          </Factor>
+        </dl>
+        <AwardKey />
+      </div>
+    </details>
   );
 }

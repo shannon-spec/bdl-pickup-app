@@ -5,6 +5,7 @@ export type StatLine = {
   id: string;
   firstName: string;
   lastName: string;
+  avatarUrl: string | null;
   team: string | null;
   gp: number;
   pts: number;
@@ -42,6 +43,8 @@ export type LeaguePlayerStatsData = {
   totalGames: number;
   /** Games with stats a player must reach (≥1/3 of totalGames) to qualify. */
   minGamesToQualify: number;
+  /** The league these numbers cover. Null only when none is available. */
+  leagueId: string | null;
   leagueOptions: { id: string; name: string }[];
   yearOptions: string[];
 };
@@ -57,9 +60,10 @@ const n = (v: number | null) => v ?? 0;
 export const STATS_START_DATE = "2026-06-22";
 
 /**
- * Per-player aggregate box-score stats across a league's games (or all the
- * viewer's leagues). Totals + per-game averages + shooting %s. Mirrors the
- * leaderboard's league scoping / year filter.
+ * Per-player aggregate box-score stats across one league's games. An unknown
+ * or out-of-scope league falls back to the first one available, so the numbers
+ * always belong to the league returned as `leagueId`. Totals + per-game averages +
+ * shooting %s. Mirrors the leaderboard's league scoping / year filter.
  */
 export async function getLeaguePlayerStats(opts: {
   leagueId?: string | null;
@@ -77,34 +81,38 @@ export async function getLeaguePlayerStats(opts: {
   const effectiveLeagueId =
     opts.leagueId && leagueOptions.some((l) => l.id === opts.leagueId)
       ? opts.leagueId
-      : null;
+      : (leagueOptions[0]?.id ?? null);
+  if (!effectiveLeagueId) {
+    return {
+      players: [],
+      totalGames: 0,
+      minGamesToQualify: 0,
+      leagueId: null,
+      leagueOptions,
+      yearOptions: [],
+    };
+  }
 
   const yearPrefix = opts.year && opts.year !== "all" ? `${opts.year}-` : null;
 
   const gameWhere = and(
-    effectiveLeagueId ? eq(games.leagueId, effectiveLeagueId) : undefined,
-    !effectiveLeagueId && opts.scopeLeagueIds
-      ? opts.scopeLeagueIds.length > 0
-        ? inArray(games.leagueId, opts.scopeLeagueIds)
-        : sql`false`
-      : undefined,
-    yearPrefix ? sql`${games.gameDate}::text LIKE ${yearPrefix + "%"}` : undefined,
-    // League play only — same reason as getLeaderboard: league-less
-    // tournament games otherwise slip into admin view's unfiltered pool.
-    sql`${games.leagueId} is not null`,
+    eq(games.leagueId, effectiveLeagueId),
     // Stat tracking begins this week.
     sql`${games.gameDate} >= ${STATS_START_DATE}`,
   );
 
-  // Games in scope (for year options + total counted games).
-  const scopeGames = await db
+  // All of the league's games, so the year options stay complete while a
+  // single year is selected; the year filter narrows the ids below.
+  const leagueGames = await db
     .select({ id: games.id, gameDate: games.gameDate })
     .from(games)
     .where(gameWhere);
-  const scopeIds = scopeGames.map((g) => g.id);
+  const scopeIds = leagueGames
+    .filter((g) => !yearPrefix || g.gameDate?.startsWith(yearPrefix))
+    .map((g) => g.id);
 
   const yearOptions = Array.from(
-    new Set(scopeGames.map((g) => g.gameDate?.slice(0, 4)).filter(Boolean) as string[]),
+    new Set(leagueGames.map((g) => g.gameDate?.slice(0, 4)).filter(Boolean) as string[]),
   )
     .sort()
     .reverse();
@@ -114,6 +122,7 @@ export async function getLeaguePlayerStats(opts: {
       players: [],
       totalGames: 0,
       minGamesToQualify: 0,
+      leagueId: effectiveLeagueId,
       leagueOptions,
       yearOptions,
     };
@@ -125,6 +134,7 @@ export async function getLeaguePlayerStats(opts: {
       playerId: gameStats.playerId,
       firstName: players.firstName,
       lastName: players.lastName,
+      avatarUrl: players.avatarUrl,
       teamAName: games.teamAName,
       teamBName: games.teamBName,
       side: gameRoster.side,
@@ -178,6 +188,7 @@ export async function getLeaguePlayerStats(opts: {
         id: r.playerId,
         firstName: r.firstName,
         lastName: r.lastName,
+        avatarUrl: r.avatarUrl,
         team: null,
         gp: 0,
         pts: 0,
@@ -256,14 +267,14 @@ export async function getLeaguePlayerStats(opts: {
     totalGames > 0 ? Math.max(1, Math.ceil(totalGames * QUALIFY_SHARE)) : 0;
 
   const out: StatLine[] = [];
-  for (const s of agg.values()) {
-    const gp = s._games.size;
+  for (const { _games, _teams, _w, _l, ...s } of agg.values()) {
+    const gp = _games.size;
     const per = (v: number) => (gp > 0 ? v / gp : 0);
     const pctOf = (m: number, a: number) => (a > 0 ? (m / a) * 100 : null);
     // Most-frequent team across this player's statted games.
     let team: string | null = null;
     let best = 0;
-    for (const [name, count] of s._teams) {
+    for (const [name, count] of _teams) {
       if (count > best) {
         best = count;
         team = name;
@@ -281,8 +292,8 @@ export async function getLeaguePlayerStats(opts: {
     const tsDenom = s.fga + 0.44 * s.fta;
     const ts = tsDenom > 0 ? s.pts / (2 * tsDenom) : null;
     const eff = ts !== null ? 0.6 + 0.8 * ts : 1.0;
-    const decided = s._w + s._l;
-    const winPct = decided > 0 ? s._w / decided : null;
+    const decided = _w + _l;
+    const winPct = decided > 0 ? _w / decided : null;
     const win = winPct !== null ? 0.8 + 0.4 * winPct : 1.0;
     const conf = gp > 0 ? gp / (gp + 2) : 0;
     // Raw (unscaled) power. Anchored to a 50-point league average in a second
@@ -330,6 +341,7 @@ export async function getLeaguePlayerStats(opts: {
     players: out,
     totalGames,
     minGamesToQualify,
+    leagueId: effectiveLeagueId,
     leagueOptions,
     yearOptions,
   };
