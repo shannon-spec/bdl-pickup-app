@@ -379,7 +379,7 @@ export default async function HomePage() {
           <SectionHead
             title="Discover"
             right={
-              <Link href="/leagues" className="inline-flex items-center gap-1 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)]">
+              <Link href="/discover" className="inline-flex items-center gap-1 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)]">
                 All leagues <ChevRightSm />
               </Link>
             }

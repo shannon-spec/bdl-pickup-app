@@ -61,9 +61,9 @@ export function LeagueDetailClient({
         setError(res.error);
         return;
       }
-      // After hiding, drop back to /leagues (this league is now gone
+      // After hiding, drop back to /manage (this league is now gone
       // from that list). After unhiding, stay on the page.
-      if (!isHidden) router.push("/leagues");
+      if (!isHidden) router.push("/manage");
       else router.refresh();
     });
   };

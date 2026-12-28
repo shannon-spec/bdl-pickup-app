@@ -8,9 +8,9 @@ export function NewLeagueClient() {
   return (
     <LeagueForm
       editing={null}
-      onCancel={() => router.push("/leagues")}
+      onCancel={() => router.push("/manage")}
       onSaved={(id) => {
-        router.push(id ? `/leagues/${id}` : "/leagues");
+        router.push(id ? `/leagues/${id}` : "/manage");
         router.refresh();
       }}
       saveLabel="Create league"

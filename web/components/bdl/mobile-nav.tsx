@@ -33,7 +33,6 @@ const ICONS: Record<string, React.ReactNode> = {
   "/games": <CalendarDays size={17} />,
   "/players": <Users2 size={17} />,
   "/stats": <BarChart3 size={17} />,
-  "/leagues": <Shield size={17} />,
   "/admin/commissioners": <Shield size={17} />,
 };
 

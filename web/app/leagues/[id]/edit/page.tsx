@@ -33,7 +33,7 @@ export default async function EditLeaguePage({
   return (
     <>
       <TopBar
-        active="/leagues"
+        active="/manage"
       />
       <PageFrame>
         <ContextHeader />

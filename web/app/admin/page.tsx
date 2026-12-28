@@ -43,7 +43,7 @@ export default async function AdminPage() {
       stat: `${pCount.n} player${pCount.n === 1 ? "" : "s"}`,
     },
     {
-      href: "/leagues",
+      href: "/manage",
       icon: <Trophy size={20} />,
       label: "Leagues",
       desc: "Create and manage leagues, commissioners, members.",

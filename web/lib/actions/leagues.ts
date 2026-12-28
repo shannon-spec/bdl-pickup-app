@@ -204,7 +204,7 @@ export async function createLeague(formData: FormData): Promise<ActionResult<{ i
       .onConflictDoNothing();
   }
 
-  revalidatePath("/leagues");
+  revalidatePath("/manage");
   return { ok: true, data: { id: row.id } };
 }
 
@@ -255,7 +255,7 @@ export async function updateLeague(
       venueLng: parseCoords(v.venueCoords).lng,
     })
     .where(eq(leagues.id, id));
-  revalidatePath("/leagues");
+  revalidatePath("/manage");
   revalidatePath(`/leagues/${id}`);
   revalidatePath("/");
   return { ok: true, data: { id } };
@@ -289,7 +289,7 @@ export async function setLeagueHidden(
     .update(leagues)
     .set({ hiddenAt: hidden ? sql`now()` : null })
     .where(eq(leagues.id, id));
-  revalidatePath("/leagues");
+  revalidatePath("/manage");
   revalidatePath(`/leagues/${id}`);
   revalidatePath("/");
   return { ok: true };

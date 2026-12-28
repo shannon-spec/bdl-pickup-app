@@ -21,15 +21,15 @@ export default async function NewLeaguePage() {
   return (
     <>
       <TopBar
-        active="/leagues"
+        active="/manage"
       />
       <PageFrame>
         <ContextHeader />
         <Link
-          href="/leagues"
+          href="/manage"
           className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--text-3)] hover:text-[color:var(--text)] -mb-2"
         >
-          <ArrowLeft size={13} /> Leagues
+          <ArrowLeft size={13} /> Manage
         </Link>
 
         <div>
