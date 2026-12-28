@@ -100,14 +100,14 @@ const initialsOf = (p: StatLine) =>
 /* ----------------------------------------------------------------- awards */
 
 const AWARDS = {
-  crown: { src: "/awards/crown.png", label: "BDL No. 1" },
-  power: { src: "/awards/power.png", label: "BDL Power (70+)" },
-  "triple-double": { src: "/awards/triple-double.png", label: "Averages a triple-double" },
-  scoring: { src: "/awards/scoring.png", label: "Scoring leader" },
-  rebound: { src: "/awards/rebound.png", label: "Rebounding leader" },
-  assist: { src: "/awards/assist.png", label: "Assists leader" },
-  steals: { src: "/awards/steals.png", label: "Steals leader" },
-  sharpshooter: { src: "/awards/sharpshooter.png", label: "3PT% leader" },
+  crown: { src: "/awards/crown.svg", label: "BDL No. 1" },
+  power: { src: "/awards/power.svg", label: "BDL Power (70+)" },
+  "triple-double": { src: "/awards/triple-double.svg", label: "Averages a triple-double" },
+  scoring: { src: "/awards/scoring.svg", label: "Scoring leader" },
+  rebound: { src: "/awards/rebound.svg", label: "Rebounding leader" },
+  assist: { src: "/awards/assist.svg", label: "Assists leader" },
+  steals: { src: "/awards/steals.svg", label: "Steals leader" },
+  sharpshooter: { src: "/awards/sharpshooter.svg", label: "3PT% leader" },
 } as const;
 type Award = keyof typeof AWARDS;
 
@@ -612,7 +612,7 @@ function PhoneList({
                   <span className="truncate text-[14.5px] font-bold leading-tight">
                     {fullName(p)}
                   </span>
-                  <Badges list={awards.get(p.id)} size={16} />
+                  <Badges list={awards.get(p.id)} size={18} />
                 </span>
                 <span className="truncate text-[12px] leading-tight text-[color:var(--text-2)] num">
                   {support.map((c) => `${display(c, p)} ${c.label.replace("%", "")}`).join(" · ")}
@@ -704,7 +704,7 @@ function DesktopTable({ rows, cols, sort, onSort, meId, awards, minGames, places
                     <span className="flex min-w-0 flex-col gap-0.5">
                       <span className="flex items-center gap-2 whitespace-nowrap">
                         <span className="text-[14px] font-bold leading-tight">{fullName(p)}</span>
-                        <Badges list={awards.get(p.id)} size={18} />
+                        <Badges list={awards.get(p.id)} size={20} />
                       </span>
                       {(p.team || !p.qualified) && (
                         <span className="whitespace-nowrap text-[12px] leading-tight text-[color:var(--text-3)] num">
