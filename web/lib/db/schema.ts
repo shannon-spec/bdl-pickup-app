@@ -1424,6 +1424,8 @@ export const whoopCycles = pgTable(
 );
 
 /* ============== TRAINING (personal, gamified) ============== */
+/* The Training feature was removed from the app. These tables are kept so
+ * `db:push` doesn't drop players' logged history; nothing reads them. */
 
 /** One row per player: cumulative XP for the Training feature. Level and
  *  tier are derived from `xp` in TS (lib/training/engine.ts), not stored.

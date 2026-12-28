@@ -19,7 +19,6 @@ export const PRIMARY_NAV: NavItem[] = [
   { label: "Home", href: "/home", views: ["player", "commissioner", "admin"], signedInOnly: true },
   { label: "Discover", href: "/discover", views: ["player", "commissioner", "admin"] },
   { label: "Leaderboard", href: "/leaderboard", views: ["player", "commissioner", "admin"] },
-  { label: "Training", href: "/training", views: ["player", "commissioner", "admin"], signedInOnly: true, badge: "beta" },
   { label: "Manage", href: "/manage", views: ["player", "commissioner", "admin"], signedInOnly: true },
 ];
 
