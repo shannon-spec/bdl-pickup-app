@@ -8,7 +8,7 @@ import {
   StarIcon,
 } from "@/components/bdl/sport-icons";
 
-const LOCKUP_RATIO = 1000 / 340;
+const LOCKUP_RATIO = 947 / 296;
 
 export const dynamic = "force-dynamic";
 

@@ -141,8 +141,8 @@ export default async function FrontDoor() {
             <Link href="/" aria-label="BDL home" className="min-w-0">
               <Image
                 src="/bdl-lockup-dark.png"
-                alt="BDL · rivals"
-                width={Math.round((43 * 947) / 321)}
+                alt="BDL · Ball Don't Lie"
+                width={Math.round((43 * 947) / 296)}
                 height={43}
                 priority
                 style={{ height: 43, width: "auto" }}
