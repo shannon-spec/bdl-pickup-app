@@ -226,6 +226,8 @@ export type SeasonStats = {
   ratingPlace: Place | null;
   /** Box scores needed to be ranked. */
   minGames: number;
+  /** League games that have a box score. */
+  trackedGames: number;
   awards: Award[];
   stats: SeasonStat[];
 };
@@ -281,6 +283,7 @@ export async function getPlayerSeasonStats(
       ? placeOf(line.power, ranked.map((p) => p.power))
       : null,
     minGames: data.minGamesToQualify,
+    trackedGames: data.totalGames,
     awards: computeAwards(ranked).get(playerId) ?? [],
     stats: [
       stat("pts", "PTS", "Points per game", (p) => p.ppg, best("pts")),

@@ -12,6 +12,7 @@ import { readSession } from "@/lib/auth/session";
 import { canManageLeague } from "@/lib/auth/perms";
 import { getViewCaps } from "@/lib/auth/view";
 import { GradePill } from "@/components/bdl/grade-pill";
+import { AwardBadge, type Award } from "@/components/bdl/awards";
 import { TopBar } from "@/components/bdl/top-bar";
 import { ContextHeader } from "@/components/bdl/context-header/context-header";
 import { CommissionerStrip } from "@/components/bdl/commissioner-strip";
@@ -34,7 +35,13 @@ import {
   getFirstRosterPlayer,
 } from "@/lib/queries/player-dashboard";
 import { getPlayerWinPctsForLeague } from "@/lib/queries/games";
+import {
+  getPlayerSeasonStats,
+  type Place,
+  type SeasonStats,
+} from "@/lib/queries/player-profile";
 import { gamesToQualify } from "@/lib/queries/player-stats";
+import { ordinal } from "@/lib/format";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
 import { getMyContexts, type MyContext } from "@/lib/queries/contexts";
 
@@ -90,6 +97,7 @@ export default async function HomePage() {
     discover,
     caps,
     canManageThisLeague,
+    keyStats,
   ] = await Promise.all([
     getSeasonStats(me.id, currentLeague.id),
     getLastFive(me.id, currentLeague.id),
@@ -99,6 +107,8 @@ export default async function HomePage() {
     getDiscoverLeagues(me.id, 5),
     getViewCaps(session),
     session ? canManageLeague(session, currentLeague.id) : Promise.resolve(false),
+    // No game log needed: it only feeds the "High 24" notes on the profile.
+    getPlayerSeasonStats(me.id, currentLeague.id, []),
   ]);
   const last5Wins = lastFive.filter((g) => g.isWin).length;
   const last5Losses = lastFive.filter((g) => !g.isWin && !g.isTie).length;
@@ -214,6 +224,8 @@ export default async function HomePage() {
             />
           </dl>
         </section>
+
+        {keyStats && <KeyStats season={keyStats} />}
 
         {lastFive.length > 0 && (
           <section aria-label="Your last games" className="flex flex-col gap-3">
@@ -473,6 +485,69 @@ function SeasonStat({
         {value}
       </dd>
       <dd className="m-0 text-[13px] text-[color:var(--text-3)] num">{sub}</dd>
+    </div>
+  );
+}
+
+/** The Stats leader-card categories, after the BDL rating. */
+const KEY_STATS: { award: Award; title: string; key: string }[] = [
+  { award: "scoring", title: "Points", key: "pts" },
+  { award: "rebound", title: "Rebounds", key: "reb" },
+  { award: "assist", title: "Assists", key: "ast" },
+  { award: "steals", title: "Steals", key: "stl" },
+  { award: "sharpshooter", title: "3-point %", key: "tp" },
+];
+
+function KeyStats({ season }: { season: SeasonStats }) {
+  const { line, ratingPlace, minGames, trackedGames } = season;
+  const place = (p: Place | null) => (p ? `${ordinal(p.place)} of ${p.of}` : null);
+  const needed = Math.max(1, minGames - line.gp);
+  return (
+    <section aria-label="Your key stats" className="flex flex-col gap-3">
+      <CardHead title="Your key stats" href="/stats" link="Full stats" />
+      <p className="m-0 -mt-1.5 text-[13px] text-[color:var(--text-3)] num">
+        Averages from {line.gp} of the {trackedGames} league game
+        {trackedGames === 1 ? "" : "s"} with a box score
+      </p>
+      <dl className="m-0 grid grid-cols-6 gap-3 max-lg:grid-cols-3 max-md:grid-cols-2">
+        <KeyStat
+          award="crown"
+          title="BDL rating"
+          value={ratingPlace ? line.power.toFixed(1) : "—"}
+          sub={place(ratingPlace) ?? `${needed} more game${needed === 1 ? "" : "s"} to rank`}
+        />
+        {KEY_STATS.map(({ award, title, key }) => {
+          const s = season.stats.find((x) => x.key === key);
+          return (
+            s && (
+              <KeyStat key={key} award={award} title={title} value={s.text} sub={place(s.place)} />
+            )
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+function KeyStat({
+  award,
+  title,
+  value,
+  sub,
+}: {
+  award: Award;
+  title: string;
+  value: string;
+  sub: string | null;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-[16px] bg-[color:var(--surface)] p-4">
+      <dt className="flex items-center gap-2 text-[13px] font-semibold text-[color:var(--text-2)]">
+        <AwardBadge k={award} size={26} decorative />
+        {title}
+      </dt>
+      <dd className="m-0 text-[28px] font-extrabold leading-none tracking-[-0.03em] num">{value}</dd>
+      {sub && <dd className="m-0 text-[13px] text-[color:var(--text-3)] num">{sub}</dd>}
     </div>
   );
 }

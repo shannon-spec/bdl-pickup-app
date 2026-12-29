@@ -31,3 +31,11 @@ export function todayLocal(): string {
     day: "2-digit",
   }).format(new Date());
 }
+
+/** 1 → "1st", 12 → "12th". */
+export const ordinal = (n: number) => {
+  const tens = n % 100;
+  const suffix =
+    tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${suffix}`;
+};

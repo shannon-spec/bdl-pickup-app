@@ -29,7 +29,7 @@ import { PlayerAvatar } from "@/components/bdl/player-avatar";
 import { WhoopConsole } from "@/components/bdl/whoop-console";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
 import type { Player } from "@/lib/db";
-import { todayLocal } from "@/lib/format";
+import { ordinal, todayLocal } from "@/lib/format";
 import {
   getPlayerProfile,
   getPlayerSeasonStats,
@@ -62,12 +62,6 @@ export async function generateMetadata({
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const ordinal = (n: number) => {
-  const tens = n % 100;
-  const suffix =
-    tens >= 11 && tens <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
-  return `${n}${suffix}`;
-};
 const placeText = (p: Place) => `${ordinal(p.place)} of ${p.of}`;
 
 export default async function PlayerProfilePage({
