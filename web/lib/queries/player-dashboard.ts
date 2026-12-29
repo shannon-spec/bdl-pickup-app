@@ -22,6 +22,7 @@ import {
   type League,
 } from "@/lib/db";
 import { getMatchupOdds } from "@/lib/queries/games";
+import { gamesToQualify } from "@/lib/queries/player-stats";
 import { todayLocal } from "@/lib/format";
 
 /* ---------- Helpers ---------- */
@@ -434,7 +435,7 @@ export async function getUpcomingMarkets(
   });
 }
 
-/* ---------- Leaderboard (top 5 with 10% qualification) ---------- */
+/* ---------- Win rate leaders (qualified players only) ---------- */
 
 export type LeaderRow = {
   player: Pick<Player, "id" | "firstName" | "lastName">;
@@ -457,7 +458,8 @@ export async function getLeaderboard(
     .orderBy(asc(games.gameDate));
   const completed = allGames.filter(isComplete);
   const totalCompleted = completed.length;
-  const minGames = Math.max(1, Math.ceil(totalCompleted * 0.1));
+  // Same share of games the Stats page asks for, counted on completed games.
+  const minGames = gamesToQualify(totalCompleted);
   if (totalCompleted === 0) return [];
 
   // 2. Roster sides for every player in those games

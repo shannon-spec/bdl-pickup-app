@@ -53,6 +53,10 @@ export type LeaguePlayerStatsData = {
  *  stats to earn a BDL rating and enter the ranking. */
 export const QUALIFY_PERCENT = 30;
 
+/** Games a player needs, out of `totalGames`, to qualify for a ranking. */
+export const gamesToQualify = (totalGames: number) =>
+  totalGames > 0 ? Math.max(1, Math.ceil((totalGames * QUALIFY_PERCENT) / 100)) : 0;
+
 const n = (v: number | null) => v ?? 0;
 
 /** Stat tracking starts this week — games before this date don't count
@@ -263,8 +267,7 @@ export async function getLeaguePlayerStats(opts: {
   // A player qualifies for a BDL rating by appearing in ≥30% of the league's
   // games that have a stats record.
   const totalGames = gamesWithStats.size;
-  const minGamesToQualify =
-    totalGames > 0 ? Math.max(1, Math.ceil((totalGames * QUALIFY_PERCENT) / 100)) : 0;
+  const minGamesToQualify = gamesToQualify(totalGames);
 
   const out: StatLine[] = [];
   for (const { _games, _teams, _w, _l, ...s } of agg.values()) {

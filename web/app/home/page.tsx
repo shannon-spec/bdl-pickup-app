@@ -34,6 +34,7 @@ import {
   getFirstRosterPlayer,
 } from "@/lib/queries/player-dashboard";
 import { getPlayerWinPctsForLeague } from "@/lib/queries/games";
+import { gamesToQualify } from "@/lib/queries/player-stats";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
 import { getMyContexts, type MyContext } from "@/lib/queries/contexts";
 
@@ -268,6 +269,12 @@ export default async function HomePage() {
                   <LbRow key={row.player.id} rank={i + 1} row={row} />
                 ))}
               </ol>
+            )}
+            {stats.leagueCompletedCount > 0 && (
+              <p className="m-0 -mt-1 text-[13px] text-[color:var(--text-3)] num">
+                At least {gamesToQualify(stats.leagueCompletedCount)} of {stats.leagueCompletedCount} games
+                played
+              </p>
             )}
           </section>
           <section aria-label="Latest results" className="flex min-w-0 flex-col gap-3">
