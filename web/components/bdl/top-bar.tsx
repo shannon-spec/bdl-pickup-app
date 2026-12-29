@@ -16,16 +16,15 @@ import { cn } from "@/lib/utils";
 
 const LOCKUP_RATIO = 947 / 296; // aspect ratio of bdl-lockup-*.png
 
-/** Dark hero scene shared with the Front Door, scoped to the header. */
-const HERO_SCENE: React.CSSProperties = {
-  backgroundColor: "#0A0E14",
-  backgroundImage:
-    "linear-gradient(180deg, rgba(8,11,16,.86) 0%, rgba(8,11,16,.92) 100%), url(/hero-court.jpg)",
+/** Navy court scene shared with the Front Door's header. */
+const NAV_SCENE: React.CSSProperties = {
+  backgroundColor: "var(--nav-bg)",
+  backgroundImage: "var(--nav-scene)",
   backgroundSize: "cover, cover",
   backgroundPosition: "center, center 22%",
 };
 
-/** Dark-on-dark control button (theme/bell/sign-out) for the hero header. */
+/** Dark-on-dark control button (theme/bell/sign-out) for the navy header. */
 const DARK_CTRL =
   "border border-white/15 bg-white/10 text-white/80 hover:text-white hover:bg-[rgba(120,185,255,0.38)] hover:border-[rgba(120,185,255,0.55)] transition-colors";
 
@@ -78,7 +77,7 @@ export async function TopBar({
         "sticky top-0 z-[var(--z-sticky)] w-full",
         "border-b border-white/10 text-white",
       )}
-      style={HERO_SCENE}
+      style={NAV_SCENE}
     >
       {/* faint basketball scene element — clipped to the bar so it doesn't
           overflow, while leaving the header free to show dropdowns. */}

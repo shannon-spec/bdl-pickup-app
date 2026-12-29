@@ -115,13 +115,12 @@ export default async function FrontDoor() {
   return (
     <main className="flex items-start justify-center bg-[color:var(--bg)] px-0 sm:px-6 py-0 sm:py-6">
       <div className="w-full max-w-[750px] flex flex-col pb-8 overflow-hidden border-0 sm:border border-[#C4C2BA] rounded-none sm:rounded-[20px] shadow-none sm:shadow-[0_8px_34px_rgba(0,0,0,.10)] bg-[color:var(--bg)]">
-        {/* ---------- Header: dark hero nav — matches the main app top bar ---------- */}
+        {/* ---------- Header: navy nav — matches the main app top bar ---------- */}
         <header
           className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-white/10 text-white"
           style={{
-            backgroundColor: "#0A0E14",
-            backgroundImage:
-              "linear-gradient(180deg, rgba(8,11,16,.86) 0%, rgba(8,11,16,.92) 100%), url(/hero-court.jpg)",
+            backgroundColor: "var(--nav-bg)",
+            backgroundImage: "var(--nav-scene)",
             backgroundSize: "cover, cover",
             backgroundPosition: "center, center 22%",
           }}

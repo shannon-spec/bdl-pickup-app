@@ -31,6 +31,13 @@
   --t-slow: 320ms;
   --ease: cubic-bezier(.2,.7,.2,1);
 
+  /* Top nav bar: navy in both themes. The scene lays a near-opaque navy
+     over the court photo so only a hint of its texture shows. */
+  --nav-bg: #0B1F3F;
+  --nav-scene:
+    linear-gradient(180deg, rgba(11,31,63,.95) 0%, rgba(11,31,63,.97) 100%),
+    url(/hero-court.jpg);
+
   --z-sticky: 40;
   --z-popover: 60;
   --z-modal: 80;
