@@ -13,7 +13,7 @@ import {
 } from "@/lib/auth/perms";
 import { db, leagues } from "@/lib/db";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
-import { getLeaguePlayerStats } from "@/lib/queries/player-stats";
+import { getLeaguePlayerStats, QUALIFY_PERCENT } from "@/lib/queries/player-stats";
 import { AwardKey } from "@/components/bdl/awards";
 import { StatsExplorer } from "./stats-explorer";
 
@@ -251,7 +251,7 @@ function RatingExplainer({
             big night doesn&apos;t dominate.
           </Factor>
           <Factor term="Qualifying">
-            Players are ranked once they have a stat line in at least a third of
+            Players are ranked once they have a stat line in at least {QUALIFY_PERCENT}% of
             the league&apos;s games. Right now that&apos;s {minGames} of{" "}
             {totalGames}.
           </Factor>

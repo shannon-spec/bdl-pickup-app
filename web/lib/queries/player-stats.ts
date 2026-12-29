@@ -33,7 +33,7 @@ export type StatLine = {
   ftPct: number | null;
   /** BDL Power Score — production × efficiency × winning × sample. */
   power: number;
-  /** Whether the player has appeared in enough games (≥1/3 of the league's
+  /** Whether the player has appeared in enough games (≥30% of the league's
    *  games with stats) to earn a BDL rating and join the ranking. */
   qualified: boolean;
 };
@@ -41,7 +41,7 @@ export type StatLine = {
 export type LeaguePlayerStatsData = {
   players: StatLine[];
   totalGames: number;
-  /** Games with stats a player must reach (≥1/3 of totalGames) to qualify. */
+  /** Games with stats a player must reach (≥30% of totalGames) to qualify. */
   minGamesToQualify: number;
   /** The league these numbers cover. Null only when none is available. */
   leagueId: string | null;
@@ -49,9 +49,9 @@ export type LeaguePlayerStatsData = {
   yearOptions: string[];
 };
 
-/** A player must appear in at least this share of the league's games-with-stats
- *  to earn a BDL rating and enter the ranking (one third, 33.3%). */
-export const QUALIFY_SHARE = 1 / 3;
+/** A player must appear in at least this percentage of the league's games with
+ *  stats to earn a BDL rating and enter the ranking. */
+export const QUALIFY_PERCENT = 30;
 
 const n = (v: number | null) => v ?? 0;
 
@@ -260,11 +260,11 @@ export async function getLeaguePlayerStats(opts: {
     s.fta += n(r.fta);
   }
 
-  // A player qualifies for a BDL rating by appearing in ≥1/3 of the league's
+  // A player qualifies for a BDL rating by appearing in ≥30% of the league's
   // games that have a stats record.
   const totalGames = gamesWithStats.size;
   const minGamesToQualify =
-    totalGames > 0 ? Math.max(1, Math.ceil(totalGames * QUALIFY_SHARE)) : 0;
+    totalGames > 0 ? Math.max(1, Math.ceil((totalGames * QUALIFY_PERCENT) / 100)) : 0;
 
   const out: StatLine[] = [];
   for (const { _games, _teams, _w, _l, ...s } of agg.values()) {
