@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { FilterGroup } from "@/components/bdl/filter-group";
 import type { LeaderboardData } from "@/lib/queries/leaderboard";
+import { currentSeason, seasonOptions } from "@/lib/season";
 import { LeaderboardExplorer } from "./leaderboard-explorer";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -58,14 +59,17 @@ export function LeaderboardView({
           leagueId={leagueId}
           year={year}
           leagues={leagueOptions}
-          years={data.yearOptions}
+          years={seasonOptions(data.yearOptions)}
         />
       </header>
 
       {players.length === 0 ? (
         <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-14 text-center text-[14px] text-[color:var(--text-2)]">
-          No results{year === "all" ? " yet" : ` for ${year}`}. Players appear
-          here once a game&apos;s final score is entered.
+          {year === currentSeason() ? (
+            `The ${year} season starts fresh. Players appear here once a game's final score is entered.`
+          ) : (
+            <>No results{year === "all" ? " yet" : ` for ${year}`}.</>
+          )}
         </div>
       ) : (
         <>
@@ -83,7 +87,7 @@ export function LeaderboardView({
   );
 }
 
-/** League and season pickers. Each one only appears when there's a choice. */
+/** Season picker, plus a league picker when there's a choice of league. */
 function Filters({
   leagueId,
   year,
@@ -98,12 +102,10 @@ function Filters({
   const linkFor = (lid: string | null, y: string) => {
     const params = new URLSearchParams();
     if (lid) params.set("league", lid);
-    if (y !== "all") params.set("year", y);
+    if (y !== currentSeason()) params.set("year", y);
     const qs = params.toString();
     return qs ? `/leaderboard?${qs}` : "/leaderboard";
   };
-  const showYears = years.length > 1 || year !== "all";
-  if (leagues.length <= 1 && !showYears) return null;
 
   return (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -114,22 +116,20 @@ function Filters({
             key: l.id ?? "all",
             label: l.name,
             // Years differ by league, so switching league resets the season.
-            href: linkFor(l.id, "all"),
+            href: linkFor(l.id, currentSeason()),
             active: l.id === leagueId,
           }))}
         />
       )}
-      {showYears && (
-        <FilterGroup
-          label="Season"
-          items={["all", ...years].map((y) => ({
-            key: y,
-            label: y === "all" ? "All time" : y,
-            href: linkFor(leagueId, y),
-            active: y === year,
-          }))}
-        />
-      )}
+      <FilterGroup
+        label="Season"
+        items={[...years, "all"].map((y) => ({
+          key: y,
+          label: y === "all" ? "All time" : y,
+          href: linkFor(leagueId, y),
+          active: y === year,
+        }))}
+      />
     </div>
   );
 }

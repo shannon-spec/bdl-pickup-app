@@ -8,6 +8,8 @@ import { LeagueAvatar } from "@/components/bdl/league-avatar";
 import { Pill } from "@/components/bdl/pill";
 import type { TeamGameRow } from "@/lib/queries/teams";
 import { RevealList } from "./reveal-list";
+import { FilterGroup } from "@/components/bdl/filter-group";
+import { seasonOptions } from "@/lib/season";
 
 const fmtDate = (d: string | null) => {
   if (!d) return "TBD";
@@ -259,6 +261,7 @@ export function TeamPageView(props: TeamPageViewProps) {
   const abbr = (name.trim()[0] ?? "?").toUpperCase();
   // Per-player stats for the roster, sourced from the leaderboard.
   const statByPlayer = new Map(leaderboard.players.map((p) => [p.id, p]));
+  const seasons = seasonOptions(leaderboard.yearOptions);
   const totalGames = leaderboard.totalGames;
   const pctPlayed = (id: string) =>
     totalGames > 0
@@ -317,6 +320,18 @@ export function TeamPageView(props: TeamPageViewProps) {
             </Link>
           )}
         </section>
+
+        <div className="flex">
+          <FilterGroup
+            label="Season"
+            items={[...seasons, "all"].map((y) => ({
+              key: y,
+              label: y === "all" ? "All time" : y,
+              href: chipHref({ season: y }),
+              active: y === activeSeason,
+            }))}
+          />
+        </div>
 
         {/* Hero console — team-wide stat strip */}
         {hero.hasStats && (
@@ -429,7 +444,7 @@ export function TeamPageView(props: TeamPageViewProps) {
           />
           {games.length === 0 ? (
             <div className="mt-3 text-[13px] text-[color:var(--text-3)]">
-              No games scheduled yet.
+              No {activeSeason === "all" ? "" : `${activeSeason} `}games yet.
             </div>
           ) : (
             <RevealList
@@ -454,33 +469,16 @@ export function TeamPageView(props: TeamPageViewProps) {
             }
           />
 
-          {(leaderboard.tournamentOptions.length > 0 ||
-            leaderboard.yearOptions.length > 1) && (
-            <div className="mt-3 flex flex-col gap-2">
-              {leaderboard.tournamentOptions.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <Chip href={chipHref({ tournament: "all" })} active={activeTournament === "all"}>
-                    All games
-                  </Chip>
-                  {leaderboard.tournamentOptions.map((t) => (
-                    <Chip key={t} href={chipHref({ tournament: t })} active={activeTournament === t}>
-                      {t}
-                    </Chip>
-                  ))}
-                </div>
-              )}
-              {leaderboard.yearOptions.length > 1 && (
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <Chip href={chipHref({ season: "all" })} active={activeSeason === "all"}>
-                    All seasons
-                  </Chip>
-                  {leaderboard.yearOptions.map((y) => (
-                    <Chip key={y} href={chipHref({ season: y })} active={activeSeason === y}>
-                      {y}
-                    </Chip>
-                  ))}
-                </div>
-              )}
+          {leaderboard.tournamentOptions.length > 0 && (
+            <div className="mt-3 flex items-center gap-1.5 flex-wrap">
+              <Chip href={chipHref({ tournament: "all" })} active={activeTournament === "all"}>
+                All games
+              </Chip>
+              {leaderboard.tournamentOptions.map((t) => (
+                <Chip key={t} href={chipHref({ tournament: t })} active={activeTournament === t}>
+                  {t}
+                </Chip>
+              ))}
             </div>
           )}
 

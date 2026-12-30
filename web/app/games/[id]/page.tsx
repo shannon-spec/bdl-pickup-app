@@ -31,6 +31,7 @@ import {
 } from "./game-detail-client";
 import { BoxScoreEditor } from "./box-score-editor";
 import { BoxScore } from "./box-score";
+import { seasonOf } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 
@@ -102,7 +103,7 @@ export default async function GameDetailPage({
         : null
     : null;
 
-  // Per-player career win % within this league + blended matchup odds
+  // Per-player win % within this league and season + blended matchup odds
   // for the upcoming-game probability bar. Only fetched when the game
   // has a league and (for odds) is still upcoming — saves a roundtrip
   // on completed games where the bar would be redundant with the score.
@@ -115,11 +116,12 @@ export default async function GameDetailPage({
   const rosterBIds = detail.rosterB.map((p) => p.id);
   const [winPcts, matchupOdds] = await Promise.all([
     game.leagueId && rosterIds.length > 0
-      ? getPlayerWinPctsForLeague(game.leagueId, rosterIds)
+      ? getPlayerWinPctsForLeague(game.leagueId, rosterIds, seasonOf(game.gameDate))
       : Promise.resolve(new Map<string, { wins: number; losses: number; pct: number | null }>()),
     !completed && game.leagueId
       ? getMatchupOdds(game.leagueId, rosterAIds, rosterBIds, {
           format: game.format,
+          season: seasonOf(game.gameDate),
         })
       : Promise.resolve(null),
   ]);

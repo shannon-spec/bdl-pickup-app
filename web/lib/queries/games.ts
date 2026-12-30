@@ -13,6 +13,7 @@ import {
   type Game,
   type Player,
 } from "@/lib/db";
+import { seasonWhere } from "@/lib/queries/season-where";
 
 export type GameListRow = {
   id: string;
@@ -343,12 +344,13 @@ export async function getGameRosterLite(gameId: string): Promise<{
 
 /**
  * Win/loss totals (and derived win %) for a set of players, scoped to
- * one league. Used by the upcoming-game roster rows to show each
- * player's career rate next to their name.
+ * one league and season. Used by the upcoming-game roster rows to show
+ * each player's rate next to their name.
  */
 export async function getPlayerWinPctsForLeague(
   leagueId: string,
   playerIds: string[],
+  season: string,
 ): Promise<Map<string, { wins: number; losses: number; pct: number | null }>> {
   const out = new Map<string, { wins: number; losses: number; pct: number | null }>();
   if (playerIds.length === 0) return out;
@@ -368,6 +370,7 @@ export async function getPlayerWinPctsForLeague(
         inArray(gameRoster.playerId, playerIds),
         inArray(gameRoster.side, ["A", "B"]),
         eq(games.leagueId, leagueId),
+        seasonWhere(season),
       ),
     );
 
@@ -442,7 +445,7 @@ export async function getLeagueNextGame(leagueId: string): Promise<{
  *   last `lookback` (default 8) completed league games. Captures any
  *   streak or color-bias in how the league has been playing recently.
  *
- *   Roster strength (P_x): average career win % within this league
+ *   Roster strength (P_x): average win % within this league and season
  *   for the players currently rostered on each side (unrated players
  *   skipped). Captures who's actually on the floor for THIS game.
  *
@@ -452,13 +455,20 @@ export async function getLeagueNextGame(leagueId: string): Promise<{
  * jersey label that flips game-to-game in pickup).
  *
  * Falls back to whichever signal has data when one is missing, and
- * returns null only when both are empty.
+ * returns null only when both are empty, as they are before a season's
+ * first result. Both signals only look at games in `opts.season`.
  */
 export async function getMatchupOdds(
   leagueId: string,
   rosterAIds: string[],
   rosterBIds: string[],
-  opts: { lookback?: number; teamWeight?: number; format?: Game["format"] } = {},
+  opts: {
+    /** The season the game being predicted belongs to. */
+    season: string;
+    lookback?: number;
+    teamWeight?: number;
+    format?: Game["format"];
+  },
 ): Promise<{
   probA: number;
   probB: number;
@@ -493,7 +503,7 @@ export async function getMatchupOdds(
         winTeam: games.winTeam,
       })
       .from(games)
-      .where(eq(games.leagueId, leagueId))
+      .where(and(eq(games.leagueId, leagueId), seasonWhere(opts.season)))
       .orderBy(desc(games.gameDate))
       .limit(lookback * 4), // overshoot to skip ties / unfinished
     db
@@ -567,7 +577,7 @@ export async function getMatchupOdds(
   const allIds = Array.from(new Set([...rosterAIds, ...rosterBIds]));
   const pcts =
     allIds.length > 0
-      ? await getPlayerWinPctsForLeague(leagueId, allIds)
+      ? await getPlayerWinPctsForLeague(leagueId, allIds, opts.season)
       : new Map<string, { wins: number; losses: number; pct: number | null }>();
   const ratedAvg = (ids: string[]): { avg: number; n: number } => {
     let sum = 0;

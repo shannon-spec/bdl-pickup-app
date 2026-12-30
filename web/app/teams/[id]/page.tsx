@@ -9,6 +9,7 @@ import {
   getTeamGames,
 } from "@/lib/queries/teams";
 import { getTeamLeaderboard } from "@/lib/queries/leaderboard";
+import { currentSeason, inSeason, pickSeason } from "@/lib/season";
 import { TeamRosterControls, DeleteTeamButton } from "./team-detail-client";
 import { TeamPageView } from "../_view/team-page-view";
 import { computeHeroStats } from "../_view/hero-stats";
@@ -32,25 +33,26 @@ export default async function TeamDetailPage({
   const canManage = caps.canManage && (await canManageTeam(session, id));
   const eligible = canManage ? await getEligibleTeamMembers(id) : [];
   const teamGames = await getTeamGames(id);
+  const activeSeason = pickSeason(sp.season);
   const leaderboard = await getTeamLeaderboard(id, {
     tournamentName: sp.tournament ?? null,
-    year: sp.season ?? null,
+    year: activeSeason,
   });
   const activeTournament = sp.tournament ?? "all";
-  const activeSeason = sp.season ?? "all";
   const chipHref = (next: { tournament?: string; season?: string }) => {
     const t = next.tournament ?? activeTournament;
     const s = next.season ?? activeSeason;
     const qs = new URLSearchParams();
     if (t !== "all") qs.set("tournament", t);
-    if (s !== "all") qs.set("season", s);
+    if (s !== currentSeason()) qs.set("season", s);
     const str = qs.toString();
     return str ? `/teams/${id}?${str}` : `/teams/${id}`;
   };
 
   const { team, roster } = detail;
   const place = [team.city, team.state].filter(Boolean).join(", ");
-  const hero = computeHeroStats(teamGames, id);
+  const seasonGames = teamGames.filter((g) => inSeason(g.gameDate, activeSeason));
+  const hero = computeHeroStats(seasonGames, id);
 
   return (
     <TeamPageView
@@ -71,7 +73,7 @@ export default async function TeamDetailPage({
       description={team.description}
       editHref={canManage ? `/teams/${id}/edit` : null}
       hero={hero}
-      games={teamGames}
+      games={seasonGames}
       gamesTeamId={id}
       scheduleHref={canManage ? `/teams/${id}/games/new` : null}
       roster={roster}

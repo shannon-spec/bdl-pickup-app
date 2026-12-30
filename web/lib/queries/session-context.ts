@@ -8,6 +8,7 @@ import {
 } from "@/lib/db";
 import { readSession } from "@/lib/auth/session";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
+import { leagueSeasonLabel } from "@/lib/season";
 
 export type LeagueRoleInContext = "player" | "commissioner" | "both";
 
@@ -173,7 +174,7 @@ export async function getSessionContext(): Promise<SessionContext | null> {
       id: l.id,
       name: l.name,
       abbr: (l.name[0] ?? "?").toUpperCase(),
-      season: l.season ?? "",
+      season: leagueSeasonLabel(l.season) ?? "",
       cadence: sched.cadence,
       timeOfDay: sched.timeOfDay,
       role,

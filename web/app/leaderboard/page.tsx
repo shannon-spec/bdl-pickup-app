@@ -11,6 +11,7 @@ import {
   getMyCommissionerLeagueIds,
 } from "@/lib/auth/perms";
 import { db, leagues } from "@/lib/db";
+import { pickSeason } from "@/lib/season";
 import { LeaderboardView } from "./leaderboard-view";
 
 const EXAMPLE_LEAGUE_NAME = "CPA League";
@@ -59,9 +60,10 @@ export default async function LeaderboardPage({
     }
   }
 
+  const year = pickSeason(sp.year);
   const data = await getLeaderboard({
     leagueId: sp.league || null,
-    year: sp.year || null,
+    year,
     scopeLeagueIds,
   });
 
@@ -72,7 +74,7 @@ export default async function LeaderboardPage({
         <ContextHeader />
         <LeaderboardView
           data={data}
-          year={sp.year || "all"}
+          year={year}
           meId={meId}
           isExample={isExample}
           signedIn={!!session}

@@ -42,6 +42,7 @@ import {
 } from "@/lib/queries/player-profile";
 import { gamesToQualify } from "@/lib/queries/player-stats";
 import { ordinal } from "@/lib/format";
+import { currentSeason, seasonOf } from "@/lib/season";
 import { getActiveLeagueId } from "@/lib/cookies/active-league";
 import { getMyContexts, type MyContext } from "@/lib/queries/contexts";
 
@@ -87,6 +88,7 @@ export default async function HomePage() {
   if (!currentLeague) redirect("/discover");
 
   const isPreview = !session?.playerId;
+  const season = currentSeason();
 
   const [
     stats,
@@ -99,16 +101,16 @@ export default async function HomePage() {
     canManageThisLeague,
     keyStats,
   ] = await Promise.all([
-    getSeasonStats(me.id, currentLeague.id),
-    getLastFive(me.id, currentLeague.id),
+    getSeasonStats(me.id, currentLeague.id, season),
+    getLastFive(me.id, currentLeague.id, season),
     getNextGame(me.id, currentLeague.id),
-    getLeaderboard(currentLeague.id, me.id, 5),
+    getLeaderboard(currentLeague.id, me.id, season, 5),
     getRecentResults(currentLeague.id, 5),
     getDiscoverLeagues(me.id, 5),
     getViewCaps(session),
     session ? canManageLeague(session, currentLeague.id) : Promise.resolve(false),
     // No game log needed: it only feeds the "High 24" notes on the profile.
-    getPlayerSeasonStats(me.id, currentLeague.id, []),
+    getPlayerSeasonStats(me.id, currentLeague.id, [], season),
   ]);
   const last5Wins = lastFive.filter((g) => g.isWin).length;
   const last5Losses = lastFive.filter((g) => !g.isWin && !g.isTie).length;
@@ -120,6 +122,7 @@ export default async function HomePage() {
           ...(await getPlayerWinPctsForLeague(
             currentLeague.id,
             [...nextGame.rosterA, ...nextGame.rosterB].map((p) => p.id),
+            seasonOf(nextGame.date),
           )),
         ].map(([id, v]) => [id, { pct: v.pct }]),
       )
@@ -167,11 +170,11 @@ export default async function HomePage() {
           />
         )}
 
-        <section aria-label="Your season" className="flex flex-col gap-3">
+        <section aria-label={`Your ${season} season`} className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex min-w-0 flex-col gap-1.5">
               <h1 className="m-0 text-[clamp(26px,4vw,34px)] font-extrabold leading-none tracking-[-0.03em]">
-                Your season
+                Your {season} season
               </h1>
               <p className="m-0 text-[13px] text-[color:var(--text-2)] num">
                 {currentLeague.name} · {stats.leagueCompletedCount} game
@@ -274,7 +277,7 @@ export default async function HomePage() {
           <section aria-label="Win rate leaders" className="flex min-w-0 flex-col gap-3">
             <CardHead title="Win rate leaders" href="/leaderboard" link="Full leaderboard" />
             {leaderboard.length === 0 ? (
-              <EmptyCard>No one has played enough games to qualify yet.</EmptyCard>
+              <EmptyCard>No {season} games yet. Leaders appear after the first result.</EmptyCard>
             ) : (
               <ol className="m-0 flex-1 list-none overflow-hidden rounded-[16px] bg-[color:var(--surface)] p-0">
                 {leaderboard.map((row, i) => (

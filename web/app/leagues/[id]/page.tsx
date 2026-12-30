@@ -25,6 +25,7 @@ import {
 } from "@/lib/queries/games";
 import { isInviteEmailConfigured } from "@/lib/email/invite-email";
 import { LeagueDetailClient, Invites } from "./league-detail-client";
+import { currentSeason, leagueSeasonLabel, seasonOf } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function LeagueDetailPage({
         id,
         nextGame.rosterA.map((p) => p.id),
         nextGame.rosterB.map((p) => p.id),
-        { format: detail.league.format },
+        { format: detail.league.format, season: seasonOf(nextGame.date) },
       )
     : null;
   const nextWinPcts = nextGame
@@ -60,6 +61,7 @@ export default async function LeagueDetailPage({
           ...(await getPlayerWinPctsForLeague(
             id,
             [...nextGame.rosterA, ...nextGame.rosterB].map((p) => p.id),
+            seasonOf(nextGame.date),
           )),
         ].map(([pid, v]) => [pid, { pct: v.pct }]),
       )
@@ -80,7 +82,7 @@ export default async function LeagueDetailPage({
           />
           <div className="flex-1 min-w-0">
             <div className="text-[10.5px] font-semibold tracking-[0.16em] uppercase text-[color:var(--text-3)]">
-              League · {detail.league.season ?? "—"}
+              League · {leagueSeasonLabel(detail.league.season) ?? "—"}
             </div>
             <h1 className="text-[26px] font-extrabold tracking-[-0.03em] mt-0.5">
               {detail.league.name}
@@ -102,7 +104,9 @@ export default async function LeagueDetailPage({
               <GradePill level={detail.league.level} context="league" hideUnrated />
               <Pill tone="neutral">{detail.members.length} players</Pill>
               <Pill tone="neutral">
-                {detail.completedGames} / {detail.totalGames} games
+                {detail.totalGames === 0
+                  ? `No ${currentSeason()} games yet`
+                  : `${detail.completedGames} / ${detail.totalGames} games in ${currentSeason()}`}
               </Pill>
             </div>
           </div>

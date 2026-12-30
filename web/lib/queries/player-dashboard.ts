@@ -24,6 +24,8 @@ import {
 import { getMatchupOdds } from "@/lib/queries/games";
 import { gamesToQualify } from "@/lib/queries/player-stats";
 import { todayLocal } from "@/lib/format";
+import { seasonWhere } from "@/lib/queries/season-where";
+import { inSeason, seasonOf } from "@/lib/season";
 
 /* ---------- Helpers ---------- */
 
@@ -94,11 +96,12 @@ export type SeasonStats = {
 export async function getSeasonStats(
   playerId: string,
   leagueId: string,
+  season: string,
 ): Promise<SeasonStats> {
   const allGames = await db
     .select()
     .from(games)
-    .where(eq(games.leagueId, leagueId))
+    .where(and(eq(games.leagueId, leagueId), seasonWhere(season)))
     .orderBy(asc(games.gameDate));
 
   const completedAll = allGames.filter(isComplete);
@@ -170,11 +173,12 @@ export type FormCard = {
 export async function getLastFive(
   playerId: string,
   leagueId: string,
+  season: string,
 ): Promise<FormCard[]> {
   const allGames = await db
     .select()
     .from(games)
-    .where(eq(games.leagueId, leagueId))
+    .where(and(eq(games.leagueId, leagueId), seasonWhere(season)))
     .orderBy(asc(games.gameDate));
 
   const completed = allGames.filter(isComplete);
@@ -296,7 +300,10 @@ export async function getNextGame(
   // under each team name. The odds bar uses the new blended model
   // (last-8 trend + roster win %) so the home card stays in sync with
   // /games and /games/[id].
-  const completed = all.filter(isComplete);
+  const season = seasonOf(next.gameDate);
+  const completed = all.filter(
+    (g) => isComplete(g) && inSeason(g.gameDate, season),
+  );
   const { aW, bW, aTot, bTot } = computeProbFromLast5(completed);
 
   const rosterRows = await db
@@ -321,7 +328,7 @@ export async function getNextGame(
     leagueId,
     rosterA.map((p) => p.id),
     rosterB.map((p) => p.id),
-    { format: next.format },
+    { format: next.format, season },
   );
   const probA = odds?.probA ?? 50;
   const probB = odds?.probB ?? 50;
@@ -412,6 +419,7 @@ export async function getUpcomingMarkets(
         leagueId,
         aByGame.get(g.id) ?? [],
         bByGame.get(g.id) ?? [],
+        { season: seasonOf(g.gameDate) },
       );
       oddsByGame.set(g.id, {
         probA: odds?.probA ?? 50,
@@ -448,13 +456,14 @@ export type LeaderRow = {
 export async function getLeaderboard(
   leagueId: string,
   meId: string | null,
+  season: string,
   limit = 5,
 ): Promise<LeaderRow[]> {
   // 1. All completed games in the league
   const allGames = await db
     .select()
     .from(games)
-    .where(eq(games.leagueId, leagueId))
+    .where(and(eq(games.leagueId, leagueId), seasonWhere(season)))
     .orderBy(asc(games.gameDate));
   const completed = allGames.filter(isComplete);
   const totalCompleted = completed.length;

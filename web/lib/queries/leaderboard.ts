@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { db, players, leagues, games, gameRoster } from "@/lib/db";
+import { inSeason } from "@/lib/season";
 
 export type LbPlayer = {
   id: string;
@@ -48,8 +49,6 @@ export async function getTeamLeaderboard(
   teamId: string,
   opts: { tournamentName?: string | null; year?: string | null } = {},
 ): Promise<TeamLeaderboardData> {
-  const yearPrefix =
-    opts.year && opts.year !== "all" ? `${opts.year}-` : null;
   const tourney =
     opts.tournamentName && opts.tournamentName !== "all"
       ? opts.tournamentName
@@ -62,14 +61,13 @@ export async function getTeamLeaderboard(
       and(
         or(eq(games.teamAId, teamId), eq(games.teamBId, teamId)),
         tourney ? eq(games.tournamentName, tourney) : undefined,
-        yearPrefix
-          ? sql`${games.gameDate}::text LIKE ${yearPrefix + "%"}`
-          : undefined,
       ),
     );
 
   const completed = teamGames.filter(
-    (g) => (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null,
+    (g) =>
+      inSeason(g.gameDate, opts.year ?? "all") &&
+      ((g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null),
   );
   // Per game: which side is THIS team on?
   const teamSideById = new Map<string, "A" | "B">(
@@ -204,21 +202,14 @@ export async function getLeagueSideLeaderboard(
   side: "A" | "B",
   opts: { year?: string | null } = {},
 ): Promise<TeamLeaderboardData> {
-  const yearPrefix = opts.year && opts.year !== "all" ? `${opts.year}-` : null;
-
   const lgGames = await db
     .select()
     .from(games)
-    .where(
-      and(
-        eq(games.leagueId, leagueId),
-        yearPrefix
-          ? sql`${games.gameDate}::text LIKE ${yearPrefix + "%"}`
-          : undefined,
-      ),
-    );
+    .where(eq(games.leagueId, leagueId));
   const completed = lgGames.filter(
-    (g) => (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null,
+    (g) =>
+      inSeason(g.gameDate, opts.year ?? "all") &&
+      ((g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null),
   );
   const completedById = new Map(completed.map((g) => [g.id, g]));
   const completedIds = completed.map((g) => g.id);
@@ -341,9 +332,6 @@ export async function getLeaderboard(opts: {
       ? opts.leagueId
       : null;
 
-  // Year filter is applied with date prefix LIKE '2026-%'
-  const yearPrefix = opts.year && opts.year !== "all" ? `${opts.year}-` : null;
-
   const gameWhere = and(
     effectiveLeagueId ? eq(games.leagueId, effectiveLeagueId) : undefined,
     // When no specific league is picked but the viewer is scoped, restrict
@@ -361,12 +349,15 @@ export async function getLeaderboard(opts: {
     // scoped, so the two surfaces disagreed. Tournament runs have their
     // own board on the team page (getTeamLeaderboard).
     sql`${games.leagueId} is not null`,
-    yearPrefix ? sql`${games.gameDate}::text LIKE ${yearPrefix + "%"}` : undefined,
   );
 
+  // Every season's games, so the year options stay complete while a single
+  // year is selected; the year narrows `completed` below.
   const allGames = await db.select().from(games).where(gameWhere);
   const completed = allGames.filter(
-    (g) => (g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null,
+    (g) =>
+      inSeason(g.gameDate, opts.year ?? "all") &&
+      ((g.scoreA !== null && g.scoreB !== null) || g.winTeam !== null),
   );
   const totalCompleted = completed.length;
   // A win % ranking requires a real sample: a player must have

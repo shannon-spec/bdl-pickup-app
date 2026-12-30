@@ -37,19 +37,22 @@ export function GamesListClient({
   rows,
   today,
   showLeague,
+  empty,
 }: {
   rows: GameListRow[];
   /** YYYY-MM-DD. Separates games still to come from ones missing a score. */
   today: string;
   /** Name each game's league. Only useful when the list mixes leagues. */
   showLeague: boolean;
+  /** Shown when there are no rows. */
+  empty: string;
 }) {
   const [visible, setVisible] = useState(PAGE_SIZE);
 
   if (rows.length === 0) {
     return (
       <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-14 text-center text-[14px] text-[color:var(--text-2)]">
-        No games to show here.
+        {empty}
       </div>
     );
   }

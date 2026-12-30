@@ -1,4 +1,4 @@
-import { asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   db,
   leagues,
@@ -9,6 +9,8 @@ import {
   type League,
   type Player,
 } from "@/lib/db";
+import { seasonWhere } from "@/lib/queries/season-where";
+import { currentSeason } from "@/lib/season";
 
 export type LeagueListRow = League & {
   playerCount: number;
@@ -68,6 +70,7 @@ export type LeagueDetail = {
   league: League;
   members: Pick<Player, "id" | "firstName" | "lastName" | "level" | "status">[];
   commissioners: Pick<Player, "id" | "firstName" | "lastName">[];
+  /** Game counts for the current season. */
   totalGames: number;
   completedGames: number;
   allPlayers: Pick<Player, "id" | "firstName" | "lastName">[];
@@ -104,12 +107,16 @@ export async function getLeagueDetail(id: string): Promise<LeagueDetail | null> 
   const totalRow = await db
     .select({ n: count() })
     .from(games)
-    .where(eq(games.leagueId, id));
+    .where(and(eq(games.leagueId, id), seasonWhere(currentSeason())));
   const completedRow = await db
     .select({ n: count() })
     .from(games)
     .where(
-      sql`${games.leagueId} = ${id} AND ((${games.scoreA} IS NOT NULL AND ${games.scoreB} IS NOT NULL) OR ${games.winTeam} IS NOT NULL)`,
+      and(
+        eq(games.leagueId, id),
+        seasonWhere(currentSeason()),
+        sql`((${games.scoreA} IS NOT NULL AND ${games.scoreB} IS NOT NULL) OR ${games.winTeam} IS NOT NULL)`,
+      ),
     );
 
   const allPlayers = await db

@@ -17,6 +17,7 @@ import {
   players,
 } from "@/lib/db";
 import { CommissionersAdminClient } from "./commissioners-client";
+import { leagueSeasonLabel } from "@/lib/season";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Commissioners · Admin · BDL" };
@@ -74,7 +75,7 @@ export default async function CommissionersAdminPage() {
   const data = leagueRows.map((l) => ({
     id: l.id,
     name: l.name,
-    season: l.season,
+    season: leagueSeasonLabel(l.season),
     commissioners: byLeague.get(l.id) ?? [],
   }));
 

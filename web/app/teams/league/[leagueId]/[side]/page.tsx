@@ -4,6 +4,7 @@ import { canManageLeague } from "@/lib/auth/perms";
 import { getViewCaps } from "@/lib/auth/view";
 import { formatLabel } from "@/lib/format";
 import { getLeagueSideView } from "@/lib/queries/teams";
+import { currentSeason, inSeason, pickSeason } from "@/lib/season";
 import { getLeagueSideLeaderboard } from "@/lib/queries/leaderboard";
 import { TeamPageView } from "../../../_view/team-page-view";
 import { computeHeroStats } from "../../../_view/hero-stats";
@@ -30,20 +31,21 @@ export default async function LeagueSideTeamPage({
   const caps = await getViewCaps(session);
   const canManage = caps.canManage && (await canManageLeague(session, leagueId));
 
+  const activeSeason = pickSeason(sp.season);
   const leaderboard = await getLeagueSideLeaderboard(leagueId, side, {
-    year: sp.season ?? null,
+    year: activeSeason,
   });
-  const activeSeason = sp.season ?? "all";
   const chipHref = (next: { season?: string }) => {
     const s = next.season ?? activeSeason;
     const qs = new URLSearchParams();
-    if (s !== "all") qs.set("season", s);
+    if (s !== currentSeason()) qs.set("season", s);
     const str = qs.toString();
     const base = `/teams/league/${leagueId}/${side}`;
     return str ? `${base}?${str}` : base;
   };
 
-  const hero = computeHeroStats(view.games, view.sideKey);
+  const seasonGames = view.games.filter((g) => inSeason(g.gameDate, activeSeason));
+  const hero = computeHeroStats(seasonGames, view.sideKey);
 
   // Displayed roster = the managed regular roster PLUS anyone who's played
   // more than 40% of this side's games (in the active year), deduped.
@@ -79,7 +81,7 @@ export default async function LeagueSideTeamPage({
       avatarEmoji={view.avatarEmoji}
       editHref={canManage ? `/teams/league/${leagueId}/${side}/edit` : null}
       hero={hero}
-      games={view.games}
+      games={seasonGames}
       gamesTeamId={view.sideKey}
       rosterTitle="Regular Roster"
       roster={displayRoster}

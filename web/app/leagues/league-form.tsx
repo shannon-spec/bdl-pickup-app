@@ -7,6 +7,7 @@ import {
   AVATAR_COLORS,
   LeagueAvatar,
 } from "@/components/bdl/league-avatar";
+import { currentSeason, leagueSeasonLabel } from "@/lib/season";
 
 const EMOJI_PRESETS = [
   "🏀", "🔥", "⭐️", "🏆", "💪", "🚀", "⚡️", "🎯",
@@ -201,9 +202,9 @@ export function LeagueForm({
         <Field label="Season">
           <input
             name="season"
-            defaultValue={editing?.season ?? ""}
+            defaultValue={leagueSeasonLabel(editing?.season ?? null) ?? ""}
             className={inputCx}
-            placeholder="2026"
+            placeholder={currentSeason()}
           />
         </Field>
         <Field label="Format">

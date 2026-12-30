@@ -45,6 +45,7 @@ import {
   isVotableGrade,
   type LeagueGradeRow,
 } from "@/lib/queries/player-grades";
+import { currentSeason, pickSeason } from "@/lib/season";
 import { GameLog } from "./game-log";
 import { GradePanel } from "./grade-panel";
 import { PrivateField } from "./private-field";
@@ -69,12 +70,20 @@ export default async function PlayerProfilePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ league?: string | string[] }>;
+  searchParams: Promise<{ league?: string | string[]; year?: string | string[] }>;
 }) {
   const [{ id }, sp, session] = await Promise.all([params, searchParams, readSession()]);
-  const profile = await getPlayerProfile(id);
+  const year = pickSeason(sp.year);
+  const profile = await getPlayerProfile(id, year);
   if (!profile) notFound();
-  const { player, byLeague, gameLog } = profile;
+  const { player, byLeague, gameLog, seasons } = profile;
+  const linkFor = (leagueId: string | null, y: string) => {
+    const params = new URLSearchParams();
+    if (leagueId) params.set("league", leagueId);
+    if (y !== currentSeason()) params.set("year", y);
+    const qs = params.toString();
+    return `/players/${id}${qs ? `?${qs}` : ""}`;
+  };
 
   const [grades, activeLeagueId, memberIds, commishIds] = await Promise.all([
     getPlayerGradesByLeague(id),
@@ -101,7 +110,7 @@ export default async function PlayerProfilePage({
 
   const isMe = session?.playerId === player.id;
   const [season, gradeAgg, canEdit, canDm] = await Promise.all([
-    league ? getPlayerSeasonStats(id, league.leagueId, gameLog) : null,
+    league ? getPlayerSeasonStats(id, league.leagueId, gameLog, year) : null,
     league ? getPlayerGradeAggregate(id, league.leagueId, session) : null,
     canEditPlayer(session, player.id),
     !isMe && canMessage(session, player.id),
@@ -133,7 +142,21 @@ export default async function PlayerProfilePage({
           canDm={canDm}
         />
 
-        {!league && gameLog.length === 0 && (
+        {(league || seasons.length > 1) && (
+          <div className="flex">
+            <FilterGroup
+              label="Season"
+              items={[...seasons, "all"].map((y) => ({
+                key: y,
+                label: y === "all" ? "All time" : y,
+                href: linkFor(league?.leagueId ?? null, y),
+                active: y === year,
+              }))}
+            />
+          </div>
+        )}
+
+        {!league && seasons.length === 1 && gameLog.length === 0 && (
           <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-12 text-center text-[14px] text-[color:var(--text-2)]">
             {player.firstName} isn&apos;t in a league yet. Stats and results
             appear here after the first game.
@@ -157,7 +180,7 @@ export default async function PlayerProfilePage({
                   items={byLeague.map((l) => ({
                     key: l.leagueId,
                     label: l.leagueName,
-                    href: `/players/${player.id}?league=${l.leagueId}`,
+                    href: linkFor(l.leagueId, year),
                     active: l === league,
                   }))}
                 />
@@ -167,7 +190,9 @@ export default async function PlayerProfilePage({
               <Summary league={league} season={season} />
             ) : (
               <div className="rounded-[16px] bg-[color:var(--surface)] px-6 py-12 text-center text-[14px] text-[color:var(--text-2)]">
-                No finished games in this league yet.
+                {year === "all"
+                  ? "No finished games in this league yet."
+                  : `No finished ${year} games in this league${year === currentSeason() ? " yet" : ""}.`}
               </div>
             )}
             {season && <PerGame season={season} />}
@@ -185,7 +210,7 @@ export default async function PlayerProfilePage({
             )}
             {byLeague.length > 1 && (
               <LeagueTable
-                playerId={player.id}
+                hrefFor={(leagueId) => linkFor(leagueId, year)}
                 rows={byLeague}
                 grades={grades}
                 adminLevelIn={adminLevelIn}
@@ -538,12 +563,12 @@ function PerGame({ season }: { season: SeasonStats }) {
 /* ---------------------------------------------------------------- leagues */
 
 function LeagueTable({
-  playerId,
+  hrefFor,
   rows,
   grades,
   adminLevelIn,
 }: {
-  playerId: string;
+  hrefFor: (leagueId: string) => string;
   rows: PlayerLeagueStat[];
   grades: LeagueGradeRow[];
   adminLevelIn: (leagueId: string) => LeagueGradeRow["adminLevel"];
@@ -574,7 +599,7 @@ function LeagueTable({
                 <tr key={l.leagueId} className="[&>td]:h-[52px] [&>td]:shadow-[inset_0_1px_0_0_var(--hairline)]">
                   <td className="pl-4 pr-2.5">
                     <Link
-                      href={`/players/${playerId}?league=${l.leagueId}`}
+                      href={hrefFor(l.leagueId)}
                       className="text-[14px] font-bold hover:text-[color:var(--brand-ink)]"
                     >
                       {l.leagueName}

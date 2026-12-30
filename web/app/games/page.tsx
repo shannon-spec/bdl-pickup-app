@@ -24,6 +24,7 @@ import {
 } from "@/lib/queries/games";
 import { getLeaguesWithStats } from "@/lib/queries/leagues";
 import { todayLocal } from "@/lib/format";
+import { currentSeason, seasonOf, seasonOptions } from "@/lib/season";
 import type { GameListRow } from "@/lib/queries/games";
 
 type Status = "all" | "upcoming" | "completed" | "unscored";
@@ -104,15 +105,13 @@ export default async function GamesPage({
             (a.gameTime ?? "").localeCompare(b.gameTime ?? ""),
           )[0] ?? null;
 
-  // Default to the most recent year with a game; the URL can pick another.
-  const availableYears = Array.from(
-    new Set(rows.map((g) => g.gameDate?.slice(0, 4)).filter(Boolean) as string[]),
-  ).sort().reverse();
-  const activeYear = filter.year || availableYears[0] || null;
+  // Default to the current season; the URL can pick another.
+  const availableYears = seasonOptions(
+    rows.map((g) => g.gameDate?.slice(0, 4)).filter(Boolean) as string[],
+  );
+  const activeYear = filter.year || currentSeason();
   // Games without a date belong to no year, so they show under every one.
-  const yearRows = activeYear
-    ? rows.filter((g) => !g.gameDate || g.gameDate.startsWith(activeYear))
-    : rows;
+  const yearRows = rows.filter((g) => !g.gameDate || g.gameDate.startsWith(activeYear));
   const byStatus: Record<Status, GameListRow[]> = {
     all: yearRows,
     upcoming: yearRows.filter(isUpcoming),
@@ -146,7 +145,7 @@ export default async function GamesPage({
           heroGame.leagueId,
           heroRoster.A.map((p) => p.id),
           heroRoster.B.map((p) => p.id),
-          { format: heroGame.format },
+          { format: heroGame.format, season: seasonOf(heroGame.gameDate) },
         )
       : null;
 
@@ -158,6 +157,7 @@ export default async function GamesPage({
             ...(await getPlayerWinPctsForLeague(
               heroGame.leagueId,
               [...heroRoster.A, ...heroRoster.B].map((p) => p.id),
+              seasonOf(heroGame.gameDate),
             )),
           ].map(([id, v]) => [id, { pct: v.pct }]),
         )
@@ -277,7 +277,7 @@ export default async function GamesPage({
                 : ""}
               {byStatus.completed.length} played
               {byStatus.upcoming.length > 0 && ` · ${byStatus.upcoming.length} upcoming`}
-              {activeYear && ` in ${activeYear}`}
+              {` in ${activeYear}`}
             </p>
           </div>
           <Filters
@@ -322,6 +322,11 @@ export default async function GamesPage({
           rows={listRows}
           today={today}
           showLeague={distinctLeagues.size > 1}
+          empty={
+            yearRows.length === 0 && activeYear === currentSeason()
+              ? `No ${activeYear} games yet.`
+              : "No games to show here."
+          }
         />
       </>
     );
@@ -340,7 +345,7 @@ function Filters({
   leagueId: string | null;
   leagues: { id: string; name: string }[];
   years: string[];
-  activeYear: string | null;
+  activeYear: string;
   /** Past games missing a score. Zero hides that filter. */
   unscored: number;
 }) {

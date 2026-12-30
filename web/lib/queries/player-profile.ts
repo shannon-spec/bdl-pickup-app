@@ -12,6 +12,7 @@ import {
   type Player,
 } from "@/lib/db";
 import { computeAwards, type Award } from "@/components/bdl/awards";
+import { inSeason, seasonOptions } from "@/lib/season";
 import { getLeaderboard } from "@/lib/queries/leaderboard";
 import {
   getLeaguePlayerStats,
@@ -71,8 +72,10 @@ export type GameLogRow = {
 export type PlayerProfile = {
   player: Player;
   byLeague: PlayerLeagueStat[];
-  /** Every completed game, newest first, tournaments included. */
+  /** The season's completed games, newest first, tournaments included. */
   gameLog: GameLogRow[];
+  /** Seasons to pick from, newest first. */
+  seasons: string[];
 };
 
 type GameRow = typeof games.$inferSelect;
@@ -103,7 +106,11 @@ export const getProfilePlayer = cache(
   },
 );
 
-export async function getPlayerProfile(playerId: string): Promise<PlayerProfile | null> {
+export async function getPlayerProfile(
+  playerId: string,
+  /** A year, or "all". */
+  season: string,
+): Promise<PlayerProfile | null> {
   const player = await getProfilePlayer(playerId);
   if (!player) return null;
 
@@ -132,14 +139,14 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfile 
     (b.gameDate ?? "").localeCompare(a.gameDate ?? "") ||
     (b.gameTime ?? "").localeCompare(a.gameTime ?? "");
 
-  const gameLog: GameLogRow[] = [];
+  const allGames: GameLogRow[] = [];
   for (const { side, game: g } of [...rosterRows].sort((a, b) =>
     newestFirst(a.game, b.game),
   )) {
     const winner = winnerOf(g);
     if (!winner) continue;
     const s = statByGame.get(g.id);
-    gameLog.push({
+    allGames.push({
       id: g.id,
       date: g.gameDate,
       leagueId: g.leagueId,
@@ -163,11 +170,20 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfile 
     });
   }
 
+  const gameLog = allGames.filter((g) => inSeason(g.date, season));
+  const seasons = seasonOptions(
+    allGames.map((g) => g.date?.slice(0, 4)).filter((y): y is string => !!y),
+  );
+
   const byLeague = await Promise.all(
     myLeagues.map(async (l): Promise<PlayerLeagueStat> => {
       // Reuse the leaderboard so a player's numbers and places always
       // match what that page shows.
-      const board = await getLeaderboard({ leagueId: l.id, scopeLeagueIds: [l.id] });
+      const board = await getLeaderboard({
+        leagueId: l.id,
+        year: season,
+        scopeLeagueIds: [l.id],
+      });
       const me = board.players.find((p) => p.id === playerId);
       const played = me?.gamesPlayed ?? 0;
       const decided = me ? me.wins + me.losses : 0;
@@ -207,7 +223,7 @@ export async function getPlayerProfile(playerId: string): Promise<PlayerProfile 
     }),
   );
 
-  return { player, byLeague, gameLog };
+  return { player, byLeague, gameLog, seasons };
 }
 
 export type SeasonStat = {
@@ -233,7 +249,7 @@ export type SeasonStats = {
 };
 
 /**
- * A player's box-score averages in one league, with their place among ranked
+ * A player's box-score averages in one league and season, with their place among ranked
  * players. Same numbers and qualifying rule as the Stats page. Null when the
  * player has no box scores there.
  */
@@ -241,8 +257,13 @@ export async function getPlayerSeasonStats(
   playerId: string,
   leagueId: string,
   gameLog: GameLogRow[],
+  season: string,
 ): Promise<SeasonStats | null> {
-  const data = await getLeaguePlayerStats({ leagueId, scopeLeagueIds: [leagueId] });
+  const data = await getLeaguePlayerStats({
+    leagueId,
+    year: season,
+    scopeLeagueIds: [leagueId],
+  });
   const line = data.players.find((p) => p.id === playerId);
   if (!line) return null;
 
